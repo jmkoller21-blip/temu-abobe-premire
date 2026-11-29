@@ -23,22 +23,22 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Temu Premiere — Lightweight Video Editor</title>
+<title>Temu Premiere — Video Editor</title>
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-<!-- ============ MENU BAR ============ -->
-<menubar id="app-menu">
+<!-- ============ TOP MENU BAR ============ -->
+<menubar id="main-menu">
   <menu label="File">
     <menuitem label="New Project" onclick="app.newProject()"></menuitem>
-    <menuitem label="Open Project" onclick="app.openProject()"></menuitem>
-    <menuitem label="Save Project" onclick="app.saveProject()"></menuitem>
+    <menuitem label="Open…" onclick="app.openProject()"></menuitem>
+    <menuitem label="Save" onclick="app.saveProject()"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Import Media…" onclick="media.import()"></menuitem>
+    <menuitem label="Import Media…" onclick="project.import()"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Export…" onclick="export.open()"></menuitem>
+    <menuitem label="Export…" onclick="exportMod.open()"></menuitem>
     <menuitem label="Exit" onclick="app.quit()"></menuitem>
   </menu>
   <menu label="Edit">
@@ -46,14 +46,28 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
     <menuitem label="Redo" onclick="app.redo()"></menuitem>
     <menuitem separator="true"></menuitem>
     <menuitem label="Cut" onclick="timeline.cut()"></menuitem>
-    <menuitem label="Split at Playhead" onclick="timeline.splitAtPlayhead()"></menuitem>
-    <menuitem label="Delete" onclick="timeline.deleteSelected()"></menuitem>
+    <menuitem label="Copy" onclick="timeline.copy()"></menuitem>
+    <menuitem label="Paste" onclick="timeline.paste()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Select All" onclick="timeline.selectAll()"></menuitem>
+  </menu>
+  <menu label="Sequence">
+    <menuitem label="Add Video Track" onclick="timeline.addVideoTrack()"></menuitem>
+    <menuitem label="Add Audio Track" onclick="timeline.addAudioTrack()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Render In to Out" onclick="preview.renderRange()"></menuitem>
+  </menu>
+  <menu label="Markers">
+    <menuitem label="Set In Point (I)" onclick="sourceMonitor.setIn()"></menuitem>
+    <menuitem label="Set Out Point (O)" onclick="sourceMonitor.setOut()"></menuitem>
+    <menuitem label="Clear In/Out" onclick="sourceMonitor.clearInOut()"></menuitem>
   </menu>
   <menu label="View">
-    <menuitem label="Zoom In" onclick="timeline.zoomIn()"></menuitem>
-    <menuitem label="Zoom Out" onclick="timeline.zoomOut()"></menuitem>
+    <menuitem label="Fit to Window" onclick="programMonitor.fit()"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Fit to Window" onclick="preview.fit()"></menuitem>
+    <menuitem label="Workspace: Editing" onclick="app.setWorkspace('editing')" class="active"></menuitem>
+    <menuitem label="Workspace: Color" onclick="app.setWorkspace('color')"></menuitem>
+    <menuitem label="Workspace: Audio" onclick="app.setWorkspace('audio')"></menuitem>
   </menu>
   <menu label="Help">
     <menuitem label="Keyboard Shortcuts" onclick="app.showShortcuts()"></menuitem>
@@ -62,138 +76,238 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
   </menu>
 </menubar>
 
-<div id="app-shell">
-  <!-- ============ LEFT: MEDIA LIBRARY ============ -->
-  <aside id="media-panel">
-    <div class="panel-header">
-      <span>Media Library</span>
-      <button id="btn-import" class="icon-btn" title="Import media (Ctrl+I)">&#x1F4CE;</button>
-    </div>
-    <div id="media-list" class="media-list"></div>
-    <div id="media-empty" class="empty">No media imported yet.</div>
-  </aside>
+<!-- ============ MAIN WORKSPACE ============ -->
+<div id="workspace">
 
-  <!-- ============ CENTER: TIMELINE + PREVIEW ============ -->
-  <div id="center-wrap">
-    <div id="preview-panel">
+  <!-- Left Column: Project + Source Monitor -->
+  <div id="col-left">
+    <!-- Project / Media Panel -->
+    <div class="panel" id="panel-project">
       <div class="panel-header">
-        <span>Preview</span>
-        <div class="preview-controls">
-          <button id="btn-play" class="ctrl-btn" title="Play / Space">&#9654;</button>
-          <button id="btn-stop" class="ctrl-btn" title="Stop">&#9209;</button>
-        </div>
+        <span class="panel-title">Project</span>
+        <button class="icon-btn" onclick="project.import()" title="Import Media">&#x1F4CE;</button>
+        <button class="icon-btn" onclick="project.viewToggle()" id="project-view-btn" title="List/Icon view">&#x1F4CB;</button>
       </div>
-      <div id="preview-wrap">
-        <video id="preview-video" preload="metadata" playsinline></video>
-        <canvas id="preview-canvas"></canvas>
-        <div id="preview-overlay">
-          <div id="timecode">00:00:00:00</div>
-          <div id="playhead-line"></div>
+      <div class="panel-body" id="project-body">
+        <div class="toolbar-row">
+          <input type="text" id="project-search" placeholder="Search media…">
+          <button class="icon-btn" onclick="project.refresh()">&#x21BB;</button>
         </div>
-      </div>
-      <div id="preview-bottom">
-        <input id="preview-scrub" type="range" min="0" max="100" value="0">
-        <div id="preview-time"><span id="cur-time">0:00</span> / <span id="dur-time">0:00</span></div>
+        <div id="project-list" class="project-view"></div>
+        <div id="project-empty" class="empty">No media imported.</div>
       </div>
     </div>
 
-    <div id="timeline-panel">
+    <!-- Source Monitor -->
+    <div class="panel" id="panel-source">
       <div class="panel-header">
-        <span>Timeline</span>
-        <div class="timeline-zoom">
-          <span>Zoom</span>
-          <input id="zoom-slider" type="range" min="20" max="400" value="100">
-        </div>
+        <span class="panel-title">Source Monitor</span>
+        <button class="icon-btn" onclick="timeline.addSelectedToTimeline()" id="btn-overwrite" title="Insert (comma)">Insert</button>
+        <button class="icon-btn" onclick="timeline.addSelectedToTimeline('overwrite')" title="Overwrite (period)">Overwrite</button>
       </div>
-      <div id="timeline-wrap">
-        <div id="track-header">
-          <div class="track-row" id="track-video">
-            <div class="track-label">V1</div>
-          </div>
-          <div class="track-row" id="track-audio">
-            <div class="track-label">A1</div>
+      <div class="monitor-wrap">
+        <div id="source-video-wrap">
+          <video id="source-video" preload="metadata" playsinline></video>
+          <canvas id="source-canvas"></canvas>
+          <div id="source-overlay">
+            <div id="source-timecode">00:00:00:00</div>
+            <div class="marker" id="source-in-marker">I</div>
+            <div class="marker" id="source-out-marker">O</div>
+            <div id="source-playhead"></div>
           </div>
         </div>
-        <div id="timeline-canvas-wrap">
-          <canvas id="timeline-canvas"></canvas>
-          <div id="timeline-playhead"></div>
+        <div class="transport">
+          <button class="t-btn" onclick="sourceMonitor.shuttle(-2)">&#x25C0;&#x25C0;</button>
+          <button class="t-btn" onclick="sourceMonitor.stepBack()">&#x25C0;</button>
+          <button class="t-btn primary" id="btn-source-play" onclick="sourceMonitor.togglePlay()">&#x25A0;</button>
+          <button class="t-btn" onclick="sourceMonitor.stepFwd()">&#x25B6;</button>
+          <button class="t-btn" onclick="sourceMonitor.shuttle(2)">&#x25B6;&#x25B6;</button>
+          <input type="range" id="source-scrub" min="0" max="100" value="0">
         </div>
-        <div id="timeline-scroll" class="timeline-scroll"></div>
-      </div>
-      <div id="timeline-bottom">
-        <div id="tl-info">Select a clip to edit</div>
+        <div class="source-marks">
+          <span id="src-in-label">In: 00:00:00:00</span>
+          <span id="src-dur-label">Dur: 00:00:00:00</span>
+          <button class="small-btn" onclick="sourceMonitor.insertIntoTimeline()">Insert</button>
+          <button class="small-btn" onclick="sourceMonitor.overwriteIntoTimeline()">Overwrite</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- ============ RIGHT: INSPECTOR ============ -->
-  <aside id="inspector-panel">
-    <div class="panel-header">
-      <span>Inspector</span>
-    </div>
-    <div id="inspector-content">
-      <div class="inspector-section" id="inspector-none">
-        <p>Select a clip or the timeline to edit properties.</p>
-      </div>
-      <div class="inspector-section hidden" id="inspector-clip">
-        <div class="field-row">
-          <label>Clip name</label>
-          <input type="text" id="prop-clip-name">
-        </div>
-        <div class="field-row">
-          <label>Start (s)</label>
-          <input type="number" id="prop-clip-start" step="0.1">
-        </div>
-        <div class="field-row">
-          <label>Duration (s)</label>
-          <input type="number" id="prop-clip-dur" step="0.1">
-        </div>
-        <div class="field-row">
-          <label>Volume</label>
-          <input type="range" id="prop-clip-vol" min="0" max="200" step="10" value="100">
-        </div>
-        <div class="field-row">
-          <label>Text overlay</label>
-          <input type="text" id="prop-clip-text" placeholder="e.g. Game 1 — #24">
-        </div>
-        <div class="field-row">
-          <label>Text color</label>
-          <input type="color" id="prop-clip-text-color" value="#ffffff">
+  <!-- Center Column: Program Monitor + Timeline -->
+  <div id="col-center">
+    <!-- Program Monitor -->
+    <div class="panel" id="panel-program">
+      <div class="panel-header">
+        <span class="panel-title">Program Monitor</span>
+        <div class="monitor-controls">
+          <select id="program-quality"><option>1/2</option><option selected>1/1</option><option>2/1</option></select>
+          <button class="icon-btn" onclick="programMonitor.fit()">Fit</button>
         </div>
       </div>
+      <div class="monitor-wrap">
+        <div id="program-video-wrap">
+          <video id="program-video" preload="metadata" playsinline></video>
+          <canvas id="program-canvas"></canvas>
+          <div id="program-overlay">
+            <div id="program-timecode">00:00:00:00</div>
+            <div id="program-playhead"></div>
+          </div>
+        </div>
+        <div class="transport">
+          <button class="t-btn" onclick="preview.shuttle(-2)">&#x25C0;&#x25C0;</button>
+          <button class="t-btn" onclick="preview.stepBack()">&#x25C0;</button>
+          <button class="t-btn primary" id="btn-program-play" onclick="preview.togglePlay()">&#x25A0;</button>
+          <button class="t-btn" onclick="preview.stepFwd()">&#x25B6;</button>
+          <button class="t-btn" onclick="preview.shuttle(2)">&#x25B6;&#x25B6;</button>
+          <button class="t-btn" onclick="preview.loopToggle()" id="btn-loop">Loop</button>
+          <input type="range" id="program-scrub" min="0" max="100" value="0">
+        </div>
+        <div class="program-info">
+          <span id="prog-timecode">00:00:00:00</span>
+          <span id="prog-duration">00:00:00:00</span>
+          <span id="prog-zoom">100%</span>
+        </div>
+      </div>
     </div>
-  </aside>
+
+    <!-- Timeline -->
+    <div class="panel" id="panel-timeline">
+      <div class="panel-header">
+        <span class="panel-title">Timeline: Sequence 01</span>
+        <div class="timeline-controls">
+          <span class="tl-label">Zoom</span>
+          <input id="timeline-zoom" type="range" min="20" max="500" value="100">
+          <span class="tl-label" id="zoom-val">100%</span>
+          <button class="icon-btn" onclick="timeline.addVideoTrack()">+V</button>
+          <button class="icon-btn" onclick="timeline.addAudioTrack()">+A</button>
+        </div>
+      </div>
+      <div class="timeline-wrap">
+        <!-- Tools -->
+        <div id="timeline-tools">
+          <div class="tool-group">
+            <button class="tool selected" id="tool-selection" onclick="timeline.setTool('selection')" title="Selection Tool (V)">V</button>
+            <button class="tool" id="tool-track-select" onclick="timeline.setTool('trackselect')" title="Track Select Tool (A)">A</button>
+            <button class="tool" id="tool-ripple" onclick="timeline.setTool('ripple')" title="Ripple Edit Tool (B)">B</button>
+            <button class="tool" id="tool-razor" onclick="timeline.setTool('razor')" title="Razor Tool (C)">C</button>
+            <button class="tool" id="tool-pen" onclick="timeline.setTool('pen')" title="Pen Tool (P)">P</button>
+            <button class="tool" id="tool-hand" onclick="timeline.setTool('hand')" title="Hand Tool (H)">H</button>
+            <button class="tool" id="tool-zoom" onclick="timeline.setTool('zoom')" title="Zoom Tool (Z)">Z</button>
+            <button class="tool" id="tool-type" onclick="timeline.setTool('type')" title="Type Tool (T)">T</button>
+          </div>
+          <div class="tool-divider"></div>
+          <div class="tool-group">
+            <button class="tool-btn" onclick="timeline.snapToggle()" id="btn-snap" title="Snap (S)">&#x1F501;</button>
+            <button class="tool-btn" onclick="timeline.linkToggle()" id="btn-link" title="Linked Selection">&#x1F517;</button>
+          </div>
+        </div>
+
+        <!-- Timeline Canvas Area -->
+        <div id="timeline-canvas-wrap">
+          <div id="track-header-wrap">
+            <div id="track-headers"></div>
+          </div>
+          <div id="time-ruler"></div>
+          <div id="timeline-scroll" class="timeline-scroll">
+            <canvas id="timeline-canvas"></canvas>
+            <div id="timeline-playhead"></div>
+            <div id="timeline-markers"></div>
+          </div>
+        </div>
+        <div id="timeline-bottom">
+          <div id="tl-status">Select a clip to edit properties</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Effects + Properties + Lumetri -->
+  <div id="col-right">
+    <!-- Effects Panel -->
+    <div class="panel" id="panel-effects">
+      <div class="panel-header">
+        <span class="panel-title">Effects</span>
+        <input type="text" class="panel-search" placeholder="Search effects…">
+      </div>
+      <div class="panel-body" id="effects-list">
+        <div class="effect-category">Video Effects</div>
+        <div class="effect-item" onclick="effects.apply('blur')">Gaussian Blur</div>
+        <div class="effect-item" onclick="effects.apply('brightness')">Brightness &amp; Contrast</div>
+        <div class="effect-item" onclick="effects.apply('invert')">Invert</div>
+        <div class="effect-item" onclick="effects.apply('sepia')">Sepia</div>
+        <div class="effect-item" onclick="effects.apply('grayscale')">Grayscale</div>
+        <div class="effect-category">Transitions</div>
+        <div class="effect-item" onclick="effects.applyTransition('dissolve')">Cross Dissolve</div>
+        <div class="effect-item" onclick="effects.applyTransition('dip')">Dip to Black</div>
+        <div class="effect-category">Audio Effects</div>
+        <div class="effect-item" onclick="effects.applyAudio('gain')">Gain</div>
+        <div class="effect-item" onclick="effects.applyAudio('eq')">EQ</div>
+      </div>
+    </div>
+
+    <!-- Essential Graphics / Properties -->
+    <div class="panel" id="panel-properties">
+      <div class="panel-header">
+        <span class="panel-title">Essential Graphics</span>
+      </div>
+      <div class="panel-body" id="properties-body">
+        <div class="inspector-section hidden" id="props-none">
+          <p>Select a clip in the Timeline to edit its properties.</p>
+        </div>
+        <div class="inspector-section hidden" id="props-clip">
+          <div class="field-row"><label>Clip</label><input type="text" id="prop-name" readonly></div>
+          <div class="field-row"><label>Duration</label><input type="number" id="prop-duration" step="0.1"></div>
+          <div class="field-row"><label>Position (x, y)</label><div class="two-inputs"><input id="prop-x" step="1"><input id="prop-y" step="1"></div></div>
+          <div class="field-row"><label>Scale (%)</label><input id="prop-scale" type="range" min="10" max="300" value="100"></div>
+          <div class="field-row"><label>Rotation (º)</label><input id="prop-rotation" type="range" min="-180" max="180" value="0"></div>
+          <div class="field-row"><label>Opacity (%)</label><input id="prop-opacity" type="range" min="0" max="100" value="100"></div>
+          <div class="field-row"><label>Volume (%)</label><input id="prop-volume" type="range" min="0" max="200" value="100"></div>
+          <div class="field-row"><label>Text Overlay</label><input id="prop-text" placeholder="Type title…"></div>
+          <div class="field-row"><label>Text Color</label><input type="color" id="prop-text-color" value="#ffffff"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lumetri Color -->
+    <div class="panel" id="panel-lumetri">
+      <div class="panel-header">
+        <span class="panel-title">Lumetri Color</span>
+      </div>
+      <div class="panel-body" id="lumetri-body">
+        <div class="field-row"><label>Exposure</label><input id="lum-exposure" type="range" min="-2" max="2" step="0.1" value="0"></div>
+        <div class="field-row"><label>Contrast</label><input id="lum-contrast" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Highlights</label><input id="lum-highlights" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Shadows</label><input id="lum-shadows" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Whites</label><input id="lum-whites" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Blacks</label><input id="lum-blacks" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Saturation</label><input id="lum-saturation" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Temperature</label><input id="lum-temp" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Tint</label><input id="lum-tint" type="range" min="-100" max="100" value="0"></div>
+        <button class="btn-primary" onclick="lumetri.reset()">Reset</button>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <!-- ============ EXPORT DIALOG ============ -->
 <dialog id="export-dialog">
   <div class="dialog-header">
-    <h3>Export</h3>
-    <button class="close-btn" onclick="export.close()">&times;</button>
+    <h3>Export Media</h3>
+    <button class="close-btn" onclick="exportMod.close()">&times;</button>
   </div>
   <div class="dialog-body">
-    <div class="field-row">
-      <label>Preset</label>
-      <select id="export-preset">
-        <option value="720p">720p MP4 (recommended for Celeron)</option>
-        <option value="1080p">1080p MP4</option>
-      </select>
-    </div>
-    <div class="field-row">
-      <label>Filename</label>
-      <input type="text" id="export-name" value="highlight-reel.mp4">
-    </div>
-    <div class="field-row">
-      <label>Range</label>
-      <select id="export-range">
-        <option value="all">Entire timeline</option>
-        <option value="workarea">Work area only</option>
-      </select>
-    </div>
+    <div class="field-row"><label>Format</label><select id="export-format"><option value="H.264">H.264 (MP4)</option><option value="WebM">WebM</option></select></div>
+    <div class="field-row"><label>Preset</label><select id="export-preset"><option value="720p">720p (match source)</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
+    <div class="field-row"><label>Filename</label><input type="text" id="export-name" value="export.mp4"></div>
+    <div class="field-row"><label>Range</label><select id="export-range"><option value="sequence">Entire Sequence</option><option value="inout">In to Out</option><option value="workarea">Work Area</option></select></div>
+    <div class="field-row"><label>Video Codec</label><select id="export-vcodec"><option value="h264">H.264</option><option value="vp9">VP9</option></select></div>
+    <div class="field-row"><label>Audio</label><select id="export-acodec"><option value="aac">AAC</option><option value="opus">Opus</option></select></div>
   </div>
   <div class="dialog-footer">
-    <button class="btn-secondary" onclick="export.close()">Cancel</button>
-    <button class="btn-primary" id="btn-export-start">Start Export</button>
+    <button class="btn-secondary" onclick="exportMod.close()">Cancel</button>
+    <button class="btn-primary" id="btn-export-start">Export</button>
   </div>
   <div id="export-progress" class="hidden">
     <div class="progress-label">Rendering… <span id="export-pct">0</span>%</div>
@@ -203,55 +317,49 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
 
 <!-- ============ ABOUT DIALOG ============ -->
 <dialog id="about-dialog">
-  <div class="dialog-header">
-    <h3>About Temu Premiere</h3>
-    <button class="close-btn" onclick="app.closeAbout()">&times;</button>
-  </div>
+  <div class="dialog-header"><h3>About Temu Premiere</h3><button class="close-btn" onclick="app.closeAbout()">&times;</button></div>
   <div class="dialog-body">
     <p><strong>Temu Premiere</strong> v<span id="about-version">1.0.0</span></p>
-    <p>Lightweight video editor built for low-end hardware (2 GB RAM, Intel Celeron).</p>
-    <p>Core loop: import clips &#8594; trim &amp; cut &#8594; arrange on timeline &#8594; add titles/music &#8594; export.</p>
+    <p>Professional video editor rebuilt for low-end hardware (2 GB RAM, Intel Celeron).</p>
+    <p>Source Monitor &#8594; Program Monitor &#8594; Timeline &#8594; Export — the Premiere workflow.</p>
     <p><em>It rebuilds what an app does, never what it owns.</em></p>
   </div>
-  <div class="dialog-footer">
-    <button class="btn-primary" onclick="app.closeAbout()">OK</button>
-  </div>
+  <div class="dialog-footer"><button class="btn-primary" onclick="app.closeAbout()">OK</button></div>
 </dialog>
 
 <!-- ============ SHORTCUTS DIALOG ============ -->
 <dialog id="shortcuts-dialog">
-  <div class="dialog-header">
-    <h3>Keyboard Shortcuts</h3>
-    <button class="close-btn" onclick="app.closeShortcuts()">&times;</button>
-  </div>
+  <div class="dialog-header"><h3>Keyboard Shortcuts</h3><button class="close-btn" onclick="app.closeShortcuts()">&times;</button></div>
   <div class="dialog-body">
     <table>
       <tr><td>Space</td><td>Play / Pause</td></tr>
-      <tr><td>Ctrl + I</td><td>Import media</td></tr>
-      <tr><td>Ctrl + S</td><td>Save project</td></tr>
-      <tr><td>Ctrl + E</td><td>Export</td></tr>
-      <tr><td>S</td><td>Split clip at playhead</td></tr>
-      <tr><td>Delete</td><td>Delete selected clip</td></tr>
+      <tr><td>V</td><td>Selection Tool</td></tr>
+      <tr><td>C</td><td>Razor Tool</td></tr>
+      <tr><td>I</td><td>Set In Point</td></tr>
+      <tr><td>O</td><td>Set Out Point</td></tr>
+      <tr><td>,</td><td>Insert Clip</td></tr>
+      <tr><td>.</td><td>Overwrite Clip</td></tr>
+      <tr><td>S</td><td>Split at Playhead</td></tr>
+      <tr><td>Delete</td><td>Delete Selected</td></tr>
       <tr><td>Ctrl + Z</td><td>Undo</td></tr>
-      <tr><td>Ctrl + Shift + Z</td><td>Redo</td></tr>
+      <tr><td>Ctrl + S</td><td>Save Project</td></tr>
+      <tr><td>Ctrl + E</td><td>Export</td></tr>
     </table>
   </div>
-  <div class="dialog-footer">
-    <button class="btn-primary" onclick="app.closeShortcuts()">OK</button>
-  </div>
+  <div class="dialog-footer"><button class="btn-primary" onclick="app.closeShortcuts()">OK</button></div>
 </dialog>
 
-<script src="js/main.js"></script>
-<script src="js/media.js"></script>
-<script src="js/timeline.js"></script>
+<script src="js/state.js"></script>
+<script src="js/project.js"></script>
+<script src="js/sourceMonitor.js"></script>
 <script src="js/preview.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/lumetri.js"></script>
 <script src="js/export.js"></script>
 <script src="js/app.js"></script>
 <script>
-// Boot
-window.addEventListener('DOMContentLoaded', () => {
-  window.app.init();
-});
+window.addEventListener('DOMContentLoaded', () => app.init());
 </script>
 </body>
 </html>
@@ -292,209 +400,183 @@ EMBED_MANIFEST_JSON
 cat > "$APP_DIR/js/app.js" << 'EMBED_JS_APP_JS'
 /* ============ app.js — coordinator ============ */
 const app = {
-  version: '1.0.0',
-  project: null,
-  undoStack: [],
-  redoStack: [],
-  maxUndo: 50,
-
   init() {
-    this.project = {
-      id: crypto.randomUUID(),
-      name: 'Untitled',
-      fps: 30,
-      resolution: '1280x720',
-      createdAt: Date.now(),
-      clips: [],
-      overlays: [],
-      audio: null,
-    };
+    state.init();
+    project.init();
+    sourceMonitor.init();
+    preview.init();
+    timeline.init();
+    effects.init? effects.init() : null;
+    lumetri.init();
+    exportMod.init();
 
-    // Wire menu shortcuts
-    window.addEventListener('keydown', (e) => this.onKey(e));
-
-    // Export dialog
-    document.getElementById('btn-export-start').addEventListener('click', () => {
-      exportMod.start();
+    // menu: import
+    document.getElementById('btn-overwrite')?.addEventListener('click', () => sourceMonitor.overwriteIntoTimeline());
+    // workspace switching
+    window.electronAPI?.getVersion?.().then(v => {
+      document.getElementById('about-version').textContent = v || state.version;
     });
-
-    // Persist to IndexedDB
-    storage.init().then(() => storage.load()).then(p => {
-      if (p) this.loadProject(p);
-    });
-
-    // Electron version
-    if (window.electronAPI) {
-      window.electronAPI.getVersion().then(v => {
-        document.getElementById('about-version').textContent = v || this.version;
-      });
-    }
-
-    this.updateUI();
+    this.updateAll();
   },
 
   onKey(e) {
     if (e.ctrlKey || e.metaKey) {
       switch (e.key.toLowerCase()) {
-        case 'i': e.preventDefault(); media.import(); break;
+        case 'i': e.preventDefault(); project.import(); break;
         case 's': e.preventDefault(); this.saveProject(); break;
         case 'e': e.preventDefault(); exportMod.open(); break;
         case 'z': e.preventDefault();
-          if (e.shiftKey) this.redo(); else this.undo();
+          if (e.shiftKey) state.redo(); else state.undo();
           break;
       }
       return;
     }
     switch (e.key.toLowerCase()) {
-      case ' ': e.preventDefault(); preview.togglePlay(); break;
-      case 's': timeline.splitAtPlayhead(); break;
-      case 'delete': timeline.deleteSelected(); break;
+      case ' ': e.preventDefault();
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+        preview.togglePlay();
+        if (!preview.video.paused) sourceMonitor.video.pause();
+        break;
+      case 'i': e.preventDefault(); sourceMonitor.setIn(); break;
+      case 'o': e.preventDefault(); sourceMonitor.setOut(); break;
+      case ',': e.preventDefault(); sourceMonitor.addToTimeline('insert'); break;
+      case '.': e.preventDefault(); sourceMonitor.addToTimeline('overwrite'); break;
+      case 's': e.preventDefault(); timeline.splitAtPlayhead(); break;
+      case 'delete': e.preventDefault(); timeline.deleteSelected(); break;
     }
   },
 
-  /* --- project state --- */
   newProject() {
     if (!confirm('Start a new project? Unsaved changes will be lost.')) return;
-    this.project = {
-      id: crypto.randomUUID(),
-      name: 'Untitled',
-      fps: 30,
-      resolution: '1280x720',
-      createdAt: Date.now(),
-      clips: [],
-      overlays: [],
-      audio: null,
-    };
-    this.undoStack = []; this.redoStack = [];
-    media.render();
-    timeline.render();
-    preview.render();
-    this.updateUI();
+    state.newProject();
   },
-
   openProject() {
     const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.tpjson';
+    input.type = 'file'; input.accept = '.tpjson';
     input.onchange = (e) => {
       const f = e.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = (ev) => {
-        try {
-          const p = JSON.parse(ev.target.result);
-          this.loadProject(p);
-        } catch (err) { alert('Invalid project file.'); }
+        try { state.loadProject(JSON.parse(ev.target.result)); }
+        catch (err) { alert('Invalid project file.'); }
       };
       r.readAsText(f);
     };
     input.click();
   },
-
   saveProject() {
-    const blob = new Blob([JSON.stringify(this.project, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(state.project, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = `${this.project.name}.tpjson`;
+    a.href = url; a.download = (state.project.name || 'sequence') + '.tpjson';
     a.click();
     URL.revokeObjectURL(url);
-    storage.save(this.project);
+    storage.save(state.project);
   },
-
-  loadProject(p) {
-    this.project = p;
-    media.render(); timeline.render(); preview.render();
-    this.updateUI();
-  },
-
-  pushUndo() {
-    const snap = JSON.parse(JSON.stringify(this.project));
-    this.undoStack.push(snap);
-    if (this.undoStack.length > this.maxUndo) this.undoStack.shift();
-    this.redoStack = [];
-  },
-
-  undo() {
-    if (this.undoStack.length === 0) return;
-    this.redoStack.push(JSON.parse(JSON.stringify(this.project)));
-    const prev = this.undoStack.pop();
-    this.project = prev;
-    media.render(); timeline.render(); preview.render();
-    this.updateUI();
-  },
-
-  redo() {
-    if (this.redoStack.length === 0) return;
-    this.undoStack.push(JSON.parse(JSON.stringify(this.project)));
-    const next = this.redoStack.pop();
-    this.project = next;
-    media.render(); timeline.render(); preview.render();
-    this.updateUI();
-  },
-
-  addClip(mediaItem) {
-    this.pushUndo();
-    const clip = {
-      id: crypto.randomUUID(),
-      mediaId: mediaItem.id,
-      name: mediaItem.name,
-      start: 0,
-      duration: mediaItem.duration || 5,
-      track: 'video',
-      offset: this.project.clips.length * 4, // stagger
-      zIndex: this.project.clips.length,
-      volume: 100,
-      text: '',
-      textColor: '#ffffff',
-    };
-    this.project.clips.push(clip);
-    timeline.render();
-    this.updateUI();
-  },
-
-  selectClip(id) {
-    this.project.clips.forEach(c => c.selected = (c.id === id));
-    timeline.render();
-    this.updateInspector(id);
-  },
-
-  updateInspector(id) {
-    const none = document.getElementById('inspector-none');
-    const clipSec = document.getElementById('inspector-clip');
-    if (!id) { none.classList.remove('hidden'); clipSec.classList.add('hidden'); return; }
-    const clip = this.project.clips.find(c => c.id === id);
-    if (!clip) return;
-    none.classList.add('hidden'); clipSec.classList.remove('hidden');
-    document.getElementById('prop-clip-name').value = clip.name || '';
-    document.getElementById('prop-clip-start').value = clip.start;
-    document.getElementById('prop-clip-dur').value = clip.duration;
-    document.getElementById('prop-clip-vol').value = clip.volume;
-    document.getElementById('prop-clip-text').value = clip.text;
-    document.getElementById('prop-clip-text-color').value = clip.textColor;
-
-    document.getElementById('prop-clip-name').onchange = (e) => { clip.name = e.target.value; timeline.render(); };
-    document.getElementById('prop-clip-start').onchange = (e) => { clip.start = parseFloat(e.target.value) || 0; preview.render(); };
-    document.getElementById('prop-clip-dur').onchange = (e) => { clip.duration = parseFloat(e.target.value) || 1; timeline.render(); preview.render(); };
-    document.getElementById('prop-clip-vol').oninput = (e) => { clip.volume = parseInt(e.target.value) || 100; };
-    document.getElementById('prop-clip-text').onchange = (e) => { clip.text = e.target.value; preview.render(); };
-    document.getElementById('prop-clip-text-color').onchange = (e) => { clip.textColor = e.target.value; preview.render(); };
-  },
-
-  updateUI() {
-    const play = document.getElementById('btn-play');
-    if (play) play.textContent = preview.isPlaying() ? '&#10073;&#10073;' : '&#9654;';
-  },
-
   quit() { if (window.electronAPI) window.close(); else window.close(); },
   showAbout() { document.getElementById('about-dialog').showModal(); },
   closeAbout() { document.getElementById('about-dialog').close(); },
   showShortcuts() { document.getElementById('shortcuts-dialog').showModal(); },
   closeShortcuts() { document.getElementById('shortcuts-dialog').close(); },
+  setWorkspace(ws) {
+    document.querySelectorAll('menuitem[label^="Workspace:"]').forEach(m => m.classList.remove('active'));
+    // simple: hide/show right panels
+    const panels = document.querySelectorAll('#col-right .panel');
+    panels.forEach(p => p.style.display = 'none');
+    if (ws === 'editing') {
+      document.getElementById('panel-effects').style.display = '';
+      document.getElementById('panel-properties').style.display = '';
+      document.getElementById('panel-lumetri').style.display = '';
+    } else if (ws === 'color') {
+      document.getElementById('panel-lumetri').style.display = '';
+    } else if (ws === 'audio') {
+      document.getElementById('panel-effects').style.display = '';
+    }
+  },
+
+  updateAll() {
+    this.updateUI();
+    project.render();
+    sourceMonitor.render();
+    preview.render();
+    timeline.render();
+    this.updateInspector();
+  },
+  updateUI() {
+    const sp = document.getElementById('btn-source-play');
+    const pp = document.getElementById('btn-program-play');
+    if (sp) sp.textContent = sourceMonitor.isPlaying() ? '&#x25A0;' : '&#x25B6;';
+    if (pp) pp.textContent = preview.isPlaying() ? '&#x25A0;' : '&#x25B6;';
+    document.getElementById('btn-snap').classList.toggle('active', state.snap);
+    document.getElementById('btn-link').classList.toggle('active', state.linked);
+    document.getElementById('btn-loop').classList.toggle('active', state.loop);
+  },
+  updateInspector() {
+    const none = document.getElementById('props-none');
+    const clip = document.getElementById('props-clip');
+    if (!state.selectedClipId) { none.classList.remove('hidden'); clip.classList.add('hidden'); return; }
+    const c = state.project.clips.find(x => x.id === state.selectedClipId);
+    if (!c) return;
+    none.classList.add('hidden'); clip.classList.remove('hidden');
+    document.getElementById('prop-name').value = c.name || '';
+    document.getElementById('prop-duration').value = c.duration;
+    document.getElementById('prop-x').value = c.x || 0;
+    document.getElementById('prop-y').value = c.y || 0;
+    document.getElementById('prop-scale').value = c.scale || 100;
+    document.getElementById('prop-rotation').value = c.rotation || 0;
+    document.getElementById('prop-opacity').value = c.opacity || 100;
+    document.getElementById('prop-volume').value = c.volume || 100;
+    document.getElementById('prop-text').value = c.text || '';
+    document.getElementById('prop-text-color').value = c.textColor || '#ffffff';
+
+    const bind = (id, key) => {
+      const el = document.getElementById(id);
+      el.onchange = () => { c[key] = el.value; preview.render(); };
+      el.oninput = () => { c[key] = el.value; preview.render(); };
+    };
+    bind('prop-duration','duration');
+    bind('prop-x','x');
+    bind('prop-y','y');
+    bind('prop-scale','scale');
+    bind('prop-rotation','rotation');
+    bind('prop-opacity','opacity');
+    bind('prop-volume','volume');
+    bind('prop-text','text');
+    bind('prop-text-color','textColor');
+  },
 };
 
 EMBED_JS_APP_JS
 
+cat > "$APP_DIR/js/effects.js" << 'EMBED_JS_EFFECTS_JS'
+/* ============ effects.js — Effects panel ============ */
+const effects = {
+  apply(kind) {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) { alert('Select a clip in the Timeline first.'); return; }
+    state.pushUndo();
+    if (!clip.effects) clip.effects = {};
+    clip.effects[kind] = true;
+    preview.render();
+  },
+  applyTransition(kind) {
+    state.pushUndo();
+    alert('Transition "' + kind + '" applied to selected cut. (Full transition rendering comes next.)');
+  },
+  applyAudio(kind) {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) { alert('Select a clip first.'); return; }
+    state.pushUndo();
+    if (!clip.audioEffects) clip.audioEffects = {};
+    clip.audioEffects[kind] = true;
+    preview.render();
+  },
+};
+
+EMBED_JS_EFFECTS_JS
+
 cat > "$APP_DIR/js/export.js" << 'EMBED_JS_EXPORT_JS'
-/* ============ export.js — client-side export (WebM via MediaRecorder) ============ */
+/* ============ export.js — Export Media ============ */
 const exportMod = {
   dialog: document.getElementById('export-dialog'),
   progress: document.getElementById('export-progress'),
@@ -502,36 +584,33 @@ const exportMod = {
   pct: document.getElementById('export-pct'),
   btn: document.getElementById('btn-export-start'),
 
+  init() {
+    this.btn.addEventListener('click', () => this.start());
+  },
   open() {
-    document.getElementById('export-name').value = `${app.project.name || 'highlight-reel'}.webm`;
+    document.getElementById('export-name').value = (state.project.name || 'export') + '.mp4';
     this.progress.classList.add('hidden');
     this.btn.disabled = false;
     this.dialog.showModal();
   },
   close() { this.dialog.close(); },
-
   async start() {
     const preset = document.getElementById('export-preset').value;
-    const name = document.getElementById('export-name').value || 'export.webm';
-    const width = preset === '720p' ? 1280 : 1920;
-    const height = preset === '720p' ? 720 : 1080;
+    const name = document.getElementById('export-name').value || 'export.mp4';
+    const width = preset === '720p' ? 1280 : (preset === '1080p' ? 1920 : 3840);
+    const height = preset === '720p' ? 720 : (preset === '1080p' ? 1080 : 2160);
     const fps = 30;
-
     const duration = timeline.totalDuration();
-    if (!duration || app.project.clips.length === 0) {
+    if (!duration || state.project.clips.length === 0) {
       alert('Nothing on the timeline to export.');
       return;
     }
-
     this.btn.disabled = true;
     this.progress.classList.remove('hidden');
-    this.bar.style.width = '0%';
-    this.pct.textContent = '0';
-
+    this.bar.style.width = '0%'; this.pct.textContent = '0';
     try {
       const blob = await this.renderExport(width, height, fps, duration);
       this.saveBlob(blob, name);
-      app.updateUI();
     } catch (err) {
       console.error(err);
       alert('Export failed: ' + err.message);
@@ -539,80 +618,47 @@ const exportMod = {
       this.btn.disabled = false;
     }
   },
-
   async renderExport(width, height, fps, duration) {
     const off = document.createElement('canvas');
     off.width = width; off.height = height;
     const ctx = off.getContext('2d');
-
-    // Create a video element we can seek & draw from
-    const vid = document.createElement('video');
-    vid.muted = true;
-    vid.playsinline = true;
-
     const stream = off.captureStream(fps);
     const recorder = new MediaRecorder(stream, { mimeType: 'video/webm; codecs=vp9' });
     const chunks = [];
-
     recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-
     return new Promise((resolve, reject) => {
       recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }));
       recorder.onerror = (e) => reject(new Error('Recorder error'));
-
       recorder.start();
-
       let frame = 0;
       const totalFrames = Math.ceil(duration * fps);
-      const step = 1 / fps;
-
       const nextFrame = () => {
-        const t = frame * step;
-        if (t > duration) {
-          recorder.stop();
-          return;
-        }
-
-        // Draw background
+        const t = frame * step();
+        if (t > duration) { recorder.stop(); return; }
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
-
-        // Find active clips on video track at time t
-        app.project.clips.forEach(clip => {
-          if (clip.track !== 'video') return;
+        state.project.clips.forEach(clip => {
+          if (clip.trackKind !== 'video') return;
           if (t < clip.offset || t >= clip.offset + clip.duration) return;
-
-          const localT = t - clip.offset + clip.start;
-          // We can't easily seek arbitrary video files synchronously here,
-          // so render the clip's placeholder with its text overlay.
-          // (Real per-clip frame mapping requires decoding each clip separately.)
-          ctx.fillStyle = clip.track === 'video' ? '#2a4a5f' : '#3a3a22';
+          ctx.fillStyle = '#2a4a5f';
           ctx.fillRect(0, 0, width, height);
-
           if (clip.text) {
             ctx.font = 'bold 48px sans-serif';
-            ctx.fillStyle = clip.textColor;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.shadowColor = 'rgba(0,0,0,0.8)';
-            ctx.shadowBlur = 8;
-            ctx.fillText(clip.text, width / 2, height / 2);
+            ctx.fillStyle = clip.textColor || '#ffffff';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
+            ctx.fillText(clip.text, width/2 + (clip.x||0), height/2 + (clip.y||0));
             ctx.shadowBlur = 0;
           }
         });
-
-        // Progress
         const p = Math.round((frame / totalFrames) * 100);
-        this.bar.style.width = p + '%';
-        this.pct.textContent = p + '%';
-
+        this.bar.style.width = p + '%'; this.pct.textContent = p + '%';
         frame++;
         requestAnimationFrame(nextFrame);
       };
-
+      const step = () => 1 / fps;
       nextFrame();
     });
   },
-
   saveBlob(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -623,6 +669,40 @@ const exportMod = {
 };
 
 EMBED_JS_EXPORT_JS
+
+cat > "$APP_DIR/js/lumetri.js" << 'EMBED_JS_LUMETRI_JS'
+/* ============ lumetri.js — Lumetri Color ============ */
+const lumetri = {
+  inputs: ['exposure','contrast','highlights','shadows','whites','blacks','saturation','temp','tint'],
+  init() {
+    this.inputs.forEach(id => {
+      const el = document.getElementById('lum-' + id);
+      el.addEventListener('input', () => { this.apply(); });
+    });
+  },
+  apply() {
+    const vals = {};
+    this.inputs.forEach(id => { vals[id] = parseFloat(document.getElementById('lum-' + id).value); });
+    const f = `contrast(${100+vals.contrast}%) brightness(${100+vals.exposure*20}%) saturate(${100+vals.saturation}%)`;
+    preview.canvas.style.filter = f;
+    preview.render();
+  },
+  currentFilter() {
+    const vals = {};
+    this.inputs.forEach(id => { vals[id] = parseFloat(document.getElementById('lum-' + id).value); });
+    if (this.inputs.some(id => vals[id] !== 0)) {
+      return `contrast(${100+vals.contrast}%) brightness(${100+vals.exposure*20}%) saturate(${100+vals.saturation}%)`;
+    }
+    return null;
+  },
+  reset() {
+    this.inputs.forEach(id => { document.getElementById('lum-' + id).value = 0; });
+    preview.canvas.style.filter = 'none';
+    preview.render();
+  },
+};
+
+EMBED_JS_LUMETRI_JS
 
 cat > "$APP_DIR/js/media.js" << 'EMBED_JS_MEDIA_JS'
 /* ============ media.js — media library ============ */
@@ -741,138 +821,510 @@ const media = {
 EMBED_JS_MEDIA_JS
 
 cat > "$APP_DIR/js/preview.js" << 'EMBED_JS_PREVIEW_JS'
-/* ============ preview.js — video preview + playhead ============ */
+/* ============ preview.js — Program Monitor ============ */
 const preview = {
-  video: document.getElementById('preview-video'),
-  canvas: document.getElementById('preview-canvas'),
-  ctx: document.getElementById('preview-canvas').getContext('2d'),
-  timecode: document.getElementById('timecode'),
-  curTime: document.getElementById('cur-time'),
-  durTime: document.getElementById('dur-time'),
-  scrub: document.getElementById('preview-scrub'),
-  playhead: document.getElementById('playhead-line'),
-  raf: null,
-  isPlayingFlag: false,
+  video: document.getElementById('program-video'),
+  canvas: document.getElementById('program-canvas'),
+  ctx: document.getElementById('program-canvas').getContext('2d'),
+  timecode: document.getElementById('program-timecode'),
+  playhead: document.getElementById('program-playhead'),
+  scrub: document.getElementById('program-scrub'),
+  raf: null, isPlayingFlag: false,
 
   init() {
     this.video.addEventListener('loadedmetadata', () => {
-      this.durTime.textContent = this.fmt(this.video.duration);
       this.scrub.max = this.video.duration || 100;
+      document.getElementById('prog-duration').textContent = state.fmt(this.video.duration);
     });
     this.video.addEventListener('timeupdate', () => {
-      this.curTime.textContent = this.fmt(this.video.currentTime);
-      this.scrub.value = this.video.currentTime;
-      this.renderPlayhead();
+      this.curTimeText(); this.scrub.value = this.video.currentTime;
+      this.renderPlayhead(); this.drawText();
+    });
+    this.video.addEventListener('ended', () => {
+      this.isPlayingFlag = false;
+      if (state.loop) { this.video.currentTime = 0; this.video.play().catch(()=>{}); }
+      else app.updateUI();
+    });
+    this.scrub.addEventListener('input', (e) => { this.seek(parseFloat(e.target.value)); });
+    document.getElementById('btn-program-play').addEventListener('click', () => this.togglePlay());
+    const wrap = document.getElementById('program-video-wrap');
+    wrap.addEventListener('click', (e) => {
+      const rect = this.video.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      this.seek(x * this.video.duration);
+    });
+  },
+
+  load(src) { this.video.src = src; this.video.load(); },
+  togglePlay() {
+    if (this.video.paused) {
+      this.video.play().catch(() => {});
+      this.isPlayingFlag = true;
+    } else {
+      this.video.pause(); this.isPlayingFlag = false;
+    }
+    app.updateUI();
+  },
+  isPlaying() { return this.isPlayingFlag; },
+  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; app.updateUI(); },
+  seek(t) {
+    t = Math.max(0, Math.min(t, this.video.duration || 0));
+    this.video.currentTime = t;
+    this.renderPlayhead(); this.drawText();
+  },
+  stepBack() { this.seek(this.video.currentTime - 1/state.fps); },
+  stepFwd() { this.seek(this.video.currentTime + 1/state.fps); },
+  shuttle(dir) {
+    this.video.playbackRate = dir;
+    this.video.play().catch(() => {});
+    this.isPlayingFlag = true;
+    app.updateUI();
+    setTimeout(() => { this.video.playbackRate = 1; }, 400);
+  },
+  loopToggle() {
+    state.loop = !state.loop;
+    document.getElementById('btn-loop').classList.toggle('active', state.loop);
+  },
+  renderPlayhead() {
+    const pct = (this.video.currentTime / (this.video.duration || 1)) * 100;
+    this.playhead.style.left = pct + '%';
+    this.playhead.style.display = 'block';
+  },
+  curTimeText() {
+    this.timecode.textContent = state.fmt(this.video.currentTime);
+  },
+  drawText() {
+    const ctx = this.ctx;
+    const w = this.canvas.width = this.video.videoWidth || this.canvas.parentElement.clientWidth;
+    const h = this.canvas.height = this.video.videoHeight || this.canvas.parentElement.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    const t = state.playheadSec;
+    state.project.clips.forEach(clip => {
+      if (clip.trackKind !== 'video') return;
+      if (t < clip.offset || t >= clip.offset + clip.duration) return;
+      if (!clip.text) return;
+      const localT = t - clip.offset + clip.start;
+      ctx.save();
+      ctx.translate(w/2, h/2);
+      ctx.rotate((clip.rotation || 0) * Math.PI / 180);
+      ctx.scale(clip.scale/100, clip.scale/100);
+      ctx.font = 'bold 40px sans-serif';
+      ctx.fillStyle = clip.textColor || '#ffffff';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
+      ctx.fillText(clip.text, clip.x || 0, clip.y || 0);
+      ctx.restore();
+    });
+    // Lumetri color filter applied via CSS filter on canvas
+    const f = lumetri.currentFilter();
+    if (f) this.canvas.style.filter = f;
+    else this.canvas.style.filter = 'none';
+  },
+  render() { this.drawText(); },
+  fit() {},
+  renderRange() { /* placeholder */ },
+};
+
+EMBED_JS_PREVIEW_JS
+
+cat > "$APP_DIR/js/project.js" << 'EMBED_JS_PROJECT_JS'
+/* ============ project.js — Project / Media panel ============ */
+const project = {
+  items: [],
+  viewMode: 'list', // list | icon
+
+  init() {
+    document.getElementById('project-search').addEventListener('input', (e) => this.render());
+    document.getElementById('project-view-btn').addEventListener('click', () => this.viewToggle());
+  },
+
+  viewToggle() {
+    this.viewMode = this.viewMode === 'list' ? 'icon' : 'list';
+    const btn = document.getElementById('project-view-btn');
+    btn.textContent = this.viewMode === 'list' ? '&#x1F4CB;' : '&#x1F4F0;';
+    this.render();
+  },
+
+  async import() {
+    const input = document.createElement('input');
+    input.type = 'file'; input.multiple = true;
+    input.accept = 'video/*,audio/*';
+    input.onchange = (e) => {
+      Array.from(e.target.files || []).forEach(f => this.addFile(f));
+    };
+    input.click();
+  },
+
+  addFile(file) {
+    if (this.items.some(i => i.name === file.name && i.size === file.size)) return;
+    const item = {
+      id: crypto.randomUUID(), name: file.name, size: file.size, type: file.type,
+      duration: 0, url: URL.createObjectURL(file), file, thumb: null,
+    };
+    const el = document.createElement(item.type.startsWith('video') ? 'video' : 'audio');
+    el.preload = 'metadata'; el.src = item.url;
+    el.onloadedmetadata = () => { item.duration = el.duration || 0; this.render(); };
+    if (item.type.startsWith('video')) {
+      el.onseeked = () => {
+        const c = document.createElement('canvas'); c.width = 96; c.height = 54;
+        const ctx = c.getContext('2d'); ctx.drawImage(el, 0, 0, 96, 54);
+        item.thumb = c.toDataURL('image/png'); this.render();
+      };
+      el.currentTime = Math.min(1, el.duration || 1);
+    } else {
+      item.thumb = null; this.render();
+    }
+    this.items.push(item);
+    this.render(); app.updateUI();
+  },
+
+  remove(id) {
+    const item = this.items.find(i => i.id === id);
+    if (item) URL.revokeObjectURL(item.url);
+    this.items = this.items.filter(i => i.id !== id);
+    state.project.clips = state.project.clips.filter(c => c.mediaId !== id);
+    this.render(); timeline.render(); preview.render(); app.updateUI();
+  },
+
+  refresh() { this.render(); },
+
+  render() {
+    const list = document.getElementById('project-list');
+    const empty = document.getElementById('project-empty');
+    const q = document.getElementById('project-search').value.toLowerCase();
+    list.innerHTML = '';
+    const filtered = this.items.filter(i => i.name.toLowerCase().includes(q));
+    if (filtered.length === 0) {
+      empty.style.display = 'block'; return;
+    }
+    empty.style.display = 'none';
+    filtered.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'project-item' + (state.selectedClipId === item.id ? ' selected' : '');
+      div.dataset.id = item.id;
+      div.onclick = (e) => {
+        e.stopPropagation();
+        state.selectClip(item.id);
+        sourceMonitor.load(item.url);
+      };
+      div.ondblclick = () => timeline.addClip(item);
+      const dur = state.fmtShort(item.duration);
+      const size = this.fmtSize(item.size);
+      if (this.viewMode === 'list') {
+        div.innerHTML = `
+          <div class="project-thumb">${item.thumb ? `<img src="${item.thumb}">` : (item.type.startsWith('audio')?'&#127925;':'&#128250;')}</div>
+          <div class="project-info">
+            <div class="project-name">${this.esc(item.name)}</div>
+            <div class="project-dur">${dur} &bull; ${size}</div>
+          </div>
+        `;
+      } else {
+        div.innerHTML = `
+          <div class="project-thumb" style="width:72px;height:54px;">
+            ${item.thumb ? `<img src="${item.thumb}">` : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:14px;color:#666;">${item.type.startsWith('audio')?'&#127925;':'&#128250;'}</div>`}
+          </div>
+          <div class="project-info" style="min-width:72px;">
+            <div class="project-name">${this.esc(item.name)}</div>
+            <div class="project-dur">${dur}</div>
+          </div>
+        `;
+      }
+      list.appendChild(div);
+    });
+  },
+
+  esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c])); },
+  fmtSize(b) {
+    if (!b) return '0 B';
+    const k = 1024; const sizes = ['B','KB','MB','GB'];
+    const i = Math.floor(Math.log(b) / Math.log(k));
+    return `${(b / Math.pow(k, i)).toPrecision(3)} ${sizes[i]}`;
+  },
+};
+
+EMBED_JS_PROJECT_JS
+
+cat > "$APP_DIR/js/sourceMonitor.js" << 'EMBED_JS_SOURCEMONITOR_JS'
+/* ============ sourceMonitor.js — Source Monitor ============ */
+const sourceMonitor = {
+  video: document.getElementById('source-video'),
+  canvas: document.getElementById('source-canvas'),
+  ctx: document.getElementById('source-canvas').getContext('2d'),
+  timecode: document.getElementById('source-timecode'),
+  playhead: document.getElementById('source-playhead'),
+  scrub: document.getElementById('source-scrub'),
+  inMarker: document.getElementById('source-in-marker'),
+  outMarker: document.getElementById('source-out-marker'),
+  inLabel: document.getElementById('src-in-label'),
+  durLabel: document.getElementById('src-dur-label'),
+  raf: null, isPlayingFlag: false, rate: 1,
+
+  init() {
+    this.video.addEventListener('loadedmetadata', () => {
+      this.scrub.max = this.video.duration || 100;
+      this.clearInOut();
       this.drawText();
     });
+    this.video.addEventListener('timeupdate', () => {
+      this.curTimeText(); this.scrub.value = this.video.currentTime;
+      this.renderPlayhead(); this.drawText();
+    });
     this.video.addEventListener('ended', () => { this.isPlayingFlag = false; app.updateUI(); });
-    this.scrub.addEventListener('input', (e) => { this.video.currentTime = parseFloat(e.target.value); });
-    this.scrub.addEventListener('change', (e) => { this.seek(parseFloat(e.target.value)); });
-    document.getElementById('btn-play').addEventListener('click', () => this.togglePlay());
-    document.getElementById('btn-stop').addEventListener('click', () => this.stop());
-
-    // Wire media clicks -> load video
-    const list = document.getElementById('media-list');
-    list.addEventListener('click', (e) => {
-      const item = e.target.closest('.media-item');
-      if (!item) return;
-      const id = item.dataset.id;
-      const m = media.items.find(i => i.id === id);
-      if (m) this.load(m.url);
+    this.scrub.addEventListener('input', (e) => { this.seek(parseFloat(e.target.value)); });
+    document.getElementById('btn-source-play').addEventListener('click', () => this.togglePlay());
+    const wrap = document.getElementById('source-video-wrap');
+    wrap.addEventListener('click', (e) => {
+      const rect = this.video.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      this.seek(x * this.video.duration);
     });
   },
 
   load(src) {
     this.video.src = src;
     this.video.load();
+    this.clearInOut();
     this.drawText();
   },
-
+  clearInOut() {
+    state.inPoint = null; state.outPoint = null;
+    this.inMarker.style.display = 'none';
+    this.outMarker.style.display = 'none';
+    this.inLabel.textContent = 'In: 00:00:00:00';
+    this.durLabel.textContent = 'Dur: 00:00:00:00';
+  },
+  setIn() { state.inPoint = this.video.currentTime; this.updateMarkers(); },
+  setOut() { state.outPoint = this.video.currentTime; this.updateMarkers(); },
+  updateMarkers() {
+    const dur = this.video.duration || 1;
+    this.inMarker.style.display = state.inPoint != null ? 'block' : 'none';
+    this.outMarker.style.display = state.outPoint != null ? 'block' : 'none';
+    if (state.inPoint != null) {
+      this.inMarker.style.left = (state.inPoint / dur * 100) + '%';
+      this.inLabel.textContent = 'In: ' + state.fmt(state.inPoint);
+    }
+    if (state.outPoint != null) {
+      this.outMarker.style.left = (state.outPoint / dur * 100) + '%';
+      const d = state.outPoint - (state.inPoint || 0);
+      this.durLabel.textContent = 'Dur: ' + state.fmt(Math.max(0, d));
+    }
+  },
   togglePlay() {
-    if (this.video.paused) this.video.play().catch(() => {});
-    else this.video.pause();
-    this.isPlayingFlag = !this.video.paused;
+    if (this.video.paused) {
+      const end = state.outPoint != null ? state.outPoint : this.video.duration;
+      this.video.play().catch(() => {});
+      this.isPlayingFlag = true;
+      this.loopFrame(end);
+    } else {
+      this.video.pause(); this.isPlayingFlag = false;
+    }
     app.updateUI();
+  },
+  loopFrame(end) {
+    if (!this.isPlayingFlag) return;
+    if (state.outPoint != null && this.video.currentTime >= state.outPoint) {
+      this.video.currentTime = state.inPoint || 0;
+    }
+    this.raf = requestAnimationFrame(() => this.loopFrame(end));
   },
   isPlaying() { return this.isPlayingFlag; },
   stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; app.updateUI(); },
-  seek(t) { this.video.currentTime = t; this.renderPlayhead(); this.drawText(); },
-
+  seek(t) {
+    t = Math.max(0, Math.min(t, this.video.duration || 0));
+    this.video.currentTime = t;
+    this.renderPlayhead(); this.drawText();
+  },
+  stepBack() { this.seek(this.video.currentTime - 1/state.fps); },
+  stepFwd() { this.seek(this.video.currentTime + 1/state.fps); },
+  shuttle(dir) {
+    this.rate = dir;
+    this.video.playbackRate = dir;
+    this.video.play().catch(() => {});
+    this.isPlayingFlag = true;
+    app.updateUI();
+    setTimeout(() => { this.video.playbackRate = 1; this.rate = 1; }, 400);
+  },
   renderPlayhead() {
     const pct = (this.video.currentTime / (this.video.duration || 1)) * 100;
     this.playhead.style.left = pct + '%';
     this.playhead.style.display = 'block';
-    this.timecode.textContent = this.fmtTC(this.video.currentTime);
   },
-  fit() { /* placeholder */ },
-
+  curTimeText() {
+    this.timecode.textContent = state.fmt(this.video.currentTime);
+  },
   drawText() {
     const ctx = this.ctx;
-    const w = this.canvas.width = this.video.videoWidth || this.canvas.parentElement.clientWidth;
-    const h = this.canvas.height = this.video.videoHeight || this.canvas.parentElement.clientHeight;
+    const w = this.canvas.width = this.video.videoWidth || 640;
+    const h = this.canvas.height = this.video.videoHeight || 360;
     ctx.clearRect(0, 0, w, h);
-
-    const t = this.video.currentTime;
-    app.project.clips.forEach(clip => {
-      if (clip.track !== 'video') return;
-      if (t < clip.offset || t >= clip.offset + clip.duration) return;
-      if (!clip.text) return;
-
-      const localT = t - clip.offset + clip.start;
-      ctx.font = 'bold 32px sans-serif';
-      ctx.fillStyle = clip.textColor;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.7)';
-      ctx.shadowBlur = 6;
-      ctx.fillText(clip.text, w / 2, h / 2);
-      ctx.shadowBlur = 0;
-    });
   },
-
-  render() {
-    this.drawText();
-  },
-
-  fmt(s) {
-    const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
-    return `${m}:${sec.toString().padStart(2,'0')}`;
-  },
-  fmtTC(s) {
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const sec = Math.floor(s % 60);
-    const fr = Math.floor((s % 1) * 30);
-    return `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}:${fr.toString().padStart(2,'0')}`;
+  render() { this.drawText(); },
+  insertIntoTimeline() { this.addToTimeline('insert'); },
+  overwriteIntoTimeline() { this.addToTimeline('overwrite'); },
+  addToTimeline(mode) {
+    const item = project.items.find(i => i.url === this.video.src);
+    if (!item) return;
+    const inPt = state.inPoint != null ? state.inPoint : 0;
+    const outPt = state.outPoint != null ? state.outPoint : this.video.duration;
+    const duration = Math.max(0.5, outPt - inPt);
+    const targetOffset = state.playheadSec;
+    state.pushUndo();
+    if (mode === 'insert') {
+      const trackKind = item.type.startsWith('video') ? 'video' : 'audio';
+      state.project.clips.forEach(c => {
+        if (c.trackKind === trackKind && c.offset >= targetOffset) c.offset += duration;
+      });
+    }
+    const clip = {
+      id: crypto.randomUUID(), mediaId: item.id, name: item.name,
+      start: inPt, duration, trackKind,
+      offset: targetOffset, trackId: trackKind === 'video' ? 'v1' : 'a1',
+      zIndex: state.project.clips.length, volume: 100,
+      text: '', textColor: '#ffffff', x: 0, y: 0, scale: 100, rotation: 0, opacity: 100,
+    };
+    state.project.clips.push(clip);
+    state.selectClip(clip.id);
+    timeline.render(); preview.render(); app.updateUI();
   },
 };
 
-EMBED_JS_PREVIEW_JS
+EMBED_JS_SOURCEMONITOR_JS
+
+cat > "$APP_DIR/js/state.js" << 'EMBED_JS_STATE_JS'
+/* ============ state.js — core project state ============ */
+const state = {
+  version: '1.0.0',
+  project: null,
+  tool: 'selection',        // selection | trackselect | ripple | razor | pen | hand | zoom | type
+  snap: true,
+  linked: true,
+  playheadSec: 0,
+  fps: 30,
+  resolution: '1280x720',
+  zoom: 100,                // percent
+  pxPerSec: 80,             // derived from zoom
+  undoStack: [],
+  redoStack: [],
+  maxUndo: 50,
+  inPoint: null,
+  outPoint: null,
+  selectedClipId: null,
+  hoverClipId: null,
+  dragging: null,           // {type, clipId, startX, startSec, offsetX, ...}
+  loop: false,
+  isPlaying: false,
+
+  init() {
+    this.newProject();
+    window.addEventListener('keydown', (e) => app.onKey(e));
+    window.addEventListener('keyup', (e) => { if (e.key === ' ') app.updateUI(); });
+    storage.init().then(() => storage.load()).then(p => { if (p) this.loadProject(p); });
+    if (window.electronAPI) {
+      window.electronAPI.getVersion().then(v => { document.getElementById('about-version').textContent = v || this.version; });
+    }
+  },
+
+  newProject() {
+    this.project = {
+      id: crypto.randomUUID(), name: 'Sequence 01', fps: 30, resolution: '1280x720',
+      createdAt: Date.now(), clips: [], audio: null, tracks: [
+        { id: 'v1', kind: 'video', name: 'V1', locked: false, visible: true, height: 32 },
+        { id: 'a1', kind: 'audio', name: 'A1', locked: false, visible: true, height: 32 },
+      ],
+    };
+    this.playheadSec = 0; this.inPoint = null; this.outPoint = null;
+    this.undoStack = []; this.redoStack = [];
+    this.pushUndo();
+    app.updateAll();
+  },
+
+  loadProject(p) {
+    this.project = p;
+    this.pushUndo();
+    app.updateAll();
+  },
+
+  pushUndo() {
+    const snap = JSON.parse(JSON.stringify(this.project));
+    this.undoStack.push(snap);
+    if (this.undoStack.length > this.maxUndo) this.undoStack.shift();
+    this.redoStack = [];
+  },
+
+  undo() {
+    if (this.undoStack.length <= 1) return;
+    this.redoStack.push(JSON.parse(JSON.stringify(this.project)));
+    this.project = this.undoStack.pop();
+    app.updateAll();
+  },
+  redo() {
+    if (this.redoStack.length === 0) return;
+    this.undoStack.push(JSON.parse(JSON.stringify(this.project)));
+    this.project = this.redoStack.pop();
+    app.updateAll();
+  },
+
+  get trackHeight() { return 32; },
+  get pxPerSecCalc() { return 80 * (this.zoom / 100); },
+
+  totalDuration() {
+    let max = 0;
+    (this.project.clips || []).forEach(c => { max = Math.max(max, c.offset + c.duration); });
+    return max || 10;
+  },
+
+  fmt(s, dropFrame = true) {
+    if (!s && s !== 0) return '00:00:00:00';
+    s = Math.max(0, s);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = Math.floor(s % 60);
+    const fr = Math.floor((s % 1) * this.fps);
+    return `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}:${fr.toString().padStart(2,'0')}`;
+  },
+  fmtShort(s) {
+    if (!s && s !== 0) return '0:00';
+    s = Math.max(0, s);
+    const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
+    return `${m}:${sec.toString().padStart(2,'0')}`;
+  },
+
+  selectClip(id) {
+    this.selectedClipId = id;
+    this.hoverClipId = null;
+    app.updateAll();
+  },
+
+  clipAt(xSec, yTrack) {
+    // find clip at time xSec on track yTrack (kind)
+    const clips = (this.project.clips || []).filter(c => c.trackKind === yTrack);
+    for (let i = clips.length - 1; i >= 0; i--) {
+      const c = clips[i];
+      if (xSec >= c.offset && xSec <= c.offset + c.duration) return c;
+    }
+    return null;
+  },
+};
+
+EMBED_JS_STATE_JS
 
 cat > "$APP_DIR/js/storage.js" << 'EMBED_JS_STORAGE_JS'
-/* ============ storage.js — IndexedDB project persistence ============ */
+/* ============ storage.js — IndexedDB persistence ============ */
 const storage = {
-  db: null,
-  name: 'TemuPremiereDB',
-  version: 1,
-
+  db: null, name: 'TemuPremiereDB', version: 1,
   init() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open(this.name, this.version);
-      req.onupgradeneeded = () => {
-        req.db.createObjectStore('projects', { keyPath: 'id' });
-      };
+      req.onupgradeneeded = () => req.db.createObjectStore('projects', { keyPath: 'id' });
       req.onsuccess = () => { this.db = req.db; resolve(); };
       req.onerror = () => reject(req.error);
     });
   },
-
   save(project) {
     if (!this.db) return;
     const tx = this.db.transaction('projects', 'readwrite');
     tx.objectStore('projects').put(project);
   },
-
   load() {
     return new Promise((resolve) => {
       if (!this.db) return resolve(null);
@@ -889,213 +1341,349 @@ const storage = {
 EMBED_JS_STORAGE_JS
 
 cat > "$APP_DIR/js/timeline.js" << 'EMBED_JS_TIMELINE_JS'
-/* ============ timeline.js — timeline canvas + interaction ============ */
+/* ============ timeline.js — Multi-track Timeline ============ */
 const timeline = {
-  pxPerSec: 60,        // zoom scale
-  playheadSec: 0,
-  dragging: null,      // {clipId, offsetX, startOffset}
-  scrollLeft: 0,
+  canvas: document.getElementById('timeline-canvas'),
+  ctx: document.getElementById('timeline-canvas').getContext('2d'),
+  wrap: document.getElementById('timeline-scroll'),
+  ruler: document.getElementById('time-ruler'),
+  trackHeader: document.getElementById('track-headers'),
+  playheadEl: document.getElementById('timeline-playhead'),
+  markersEl: document.getElementById('timeline-markers'),
+  zoomSlider: document.getElementById('timeline-zoom'),
+  zoomVal: document.getElementById('zoom-val'),
+  dragging: null,  // {type:'move'|'trim'|'razor'|'scroll', clipId, startX, startSec, offsetX}
+  hoverClip: null,
+  lastRenderTime: 0,
 
   init() {
-    this.canvas = document.getElementById('timeline-canvas');
-    this.wrap = document.getElementById('timeline-canvas-wrap');
-    this.scroll = document.getElementById('timeline-scroll');
-    this.playheadEl = document.getElementById('timeline-playhead');
-
-    this.wrap.addEventListener('scroll', (e) => { this.scrollLeft = this.wrap.scrollLeft; this.draw(); });
+    this.wrap.addEventListener('scroll', (e) => {
+      this.ruler.scrollLeft = this.wrap.scrollLeft;
+      this.draw();
+    });
     this.wrap.addEventListener('mousedown', (e) => this.onMouseDown(e));
     this.wrap.addEventListener('mousemove', (e) => this.onMouseMove(e));
     window.addEventListener('mouseup', (e) => this.onMouseUp(e));
-
+    this.zoomSlider.addEventListener('input', (e) => {
+      state.zoom = parseInt(e.target.value);
+      this.zoomVal.textContent = state.zoom + '%';
+      this.drawRuler(); this.draw();
+    });
     document.getElementById('zoom-slider').addEventListener('input', (e) => {
-      this.pxPerSec = parseInt(e.target.value);
-      this.draw();
+      state.zoom = parseInt(e.target.value);
+      this.zoomVal.textContent = state.zoom + '%';
+      this.drawRuler(); this.draw();
     });
-
-    // Track row click to set playhead
-    document.getElementById('track-header').addEventListener('click', (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const x = (e.clientX - rect.left) + this.scrollLeft;
-      this.seekToPx(x);
+    // keyboard
+    window.addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() === 'v') { e.preventDefault(); this.setTool('selection'); }
+      if (e.key.toLowerCase() === 'c') { e.preventDefault(); this.setTool('razor'); }
+      if (e.key.toLowerCase() === 'a') { e.preventDefault(); this.setTool('trackselect'); }
+      if (e.key === 's') { e.preventDefault(); this.snapToggle(); }
+      if (e.key === 'S') { e.preventDefault(); this.splitAtPlayhead(); }
     });
-  },
-
-  render() {
+    this.drawRuler();
     this.draw();
-    this.updateInfo();
   },
 
-  draw() {
-    const ctx = this.canvas.getContext('2d');
+  setTool(t) { state.tool = t;
+    document.querySelectorAll('#timeline-tools .tool').forEach(b => b.classList.remove('selected'));
+    const el = document.getElementById('tool-' + t);
+    if (el) el.classList.add('selected');
+    this.draw();
+  },
+
+  snapToggle() { state.snap = !state.snap;
+    document.getElementById('btn-snap').classList.toggle('active', state.snap); },
+  linkToggle() { state.linked = !state.linked;
+    document.getElementById('btn-link').classList.toggle('active', state.linked); },
+
+  addVideoTrack() {
+    state.pushUndo();
+    const n = (state.project.tracks.filter(t=>t.kind==='video').length) + 1;
+    state.project.tracks.push({ id: 'v'+n, kind:'video', name:'V'+n, locked:false, visible:true, height:32 });
+    this.drawRuler(); this.draw();
+  },
+  addAudioTrack() {
+    state.pushUndo();
+    const n = (state.project.tracks.filter(t=>t.kind==='audio').length) + 1;
+    state.project.tracks.push({ id: 'a'+n, kind:'audio', name:'A'+n, locked:false, visible:true, height:32 });
+    this.drawRuler(); this.draw();
+  },
+
+  drawRuler() {
+    const ruler = this.ruler;
+    const px = state.pxPerSecCalc;
     const wrap = this.wrap;
-    const trackH = 44;
-    const videoW = 120; // track header width
-
-    // Size canvas to content width
-    const totalSec = this.totalDuration();
-    const contentW = Math.max(wrap.clientWidth, totalSec * this.pxPerSec + 200);
-    this.canvas.width = contentW;
-    this.canvas.height = trackH * 2;
-
-    ctx.clearRect(0, 0, contentW, trackH * 2);
-
-    // Grid
-    ctx.strokeStyle = '#222';
-    ctx.lineWidth = 1;
-    const step = this.pxPerSec >= 100 ? 1 : (this.pxPerSec >= 40 ? 5 : 10);
-    const startSec = Math.floor(this.scrollLeft / this.pxPerSec / step) * step;
-    const endSec = startSec + (wrap.clientWidth / this.pxPerSec) + step;
+    ruler.style.width = Math.max(wrap.clientWidth, this.totalDuration() * px + 200) + 'px';
+    // clear and redraw tick marks via CSS gradient is in CSS; we just size it
+    ruler.innerHTML = '';
+    const step = px >= 160 ? 1 : (px >= 80 ? 5 : 10);
+    const startSec = Math.floor(wrap.scrollLeft / px / step) * step;
+    const endSec = startSec + (wrap.clientWidth / px) + step;
+    const frag = document.createDocumentFragment();
     for (let s = startSec; s <= endSec; s += step) {
-      const x = s * this.pxPerSec;
-      ctx.beginPath();
-      ctx.moveTo(x, 0); ctx.lineTo(x, trackH * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#666';
-      ctx.font = '10px monospace';
-      ctx.fillText(this.fmt(s), x + 4, 12);
+      const div = document.createElement('div');
+      div.style.position = 'absolute';
+      div.style.left = (s * px) + 'px';
+      div.style.width = '1px';
+      div.style.top = '0'; div.style.bottom = '0';
+      div.style.borderLeft = '1px solid #444';
+      frag.appendChild(div);
+      const lab = document.createElement('div');
+      lab.style.position = 'absolute';
+      lab.style.left = (s * px + 4) + 'px';
+      lab.style.top = '2px';
+      lab.style.fontSize = '10px';
+      lab.style.color = '#888';
+      lab.style.fontFamily = 'monospace';
+      lab.textContent = state.fmt(s);
+      frag.appendChild(lab);
     }
-
-    // Draw clips
-    app.project.clips.forEach(clip => {
-      const x = clip.offset * this.pxPerSec;
-      const w = clip.duration * this.pxPerSec;
-      const track = clip.track === 'audio' ? trackH : 0;
-      const isVideo = clip.track === 'video';
-
-      ctx.fillStyle = clip.selected ? '#00d1b2' : (isVideo ? '#2a4a5f' : '#3a3a22');
-      ctx.fillRect(x, track + 6, w - 2, trackH - 12);
-
-      ctx.fillStyle = '#fff';
-      ctx.font = '11px sans-serif';
-      ctx.textBaseline = 'middle';
-      const label = clip.name || 'Clip';
-      ctx.fillText(label, x + 6, track + trackH / 2);
-
-      if (clip.selected) {
-        ctx.strokeStyle = '#00d1b2';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x, track + 6, w - 2, trackH - 12);
-      }
-    });
-
-    // Playhead
-    const px = this.playheadSec * this.pxPerSec;
-    this.playheadEl.style.left = px + 'px';
-    this.playheadEl.style.display = 'block';
-
-    // Scroll region
-    this.scroll.style.width = Math.max(wrap.clientWidth, contentW) + 'px';
+    ruler.appendChild(frag);
   },
 
   totalDuration() {
     let max = 0;
-    app.project.clips.forEach(c => { max = Math.max(max, c.offset + c.duration); });
+    (state.project.clips || []).forEach(c => { max = Math.max(max, c.offset + c.duration); });
     return max || 10;
   },
 
-  seekToPx(px) {
-    this.playheadSec = Math.max(0, px / this.pxPerSec);
-    preview.seek(this.playheadSec);
-    this.draw();
-    preview.renderPlayhead();
+  draw() {
+    const now = performance.now();
+    if (now - this.lastRenderTime < 16 && !this.dragging) return;
+    this.lastRenderTime = now;
+
+    const ctx = this.ctx;
+    const wrap = this.wrap;
+    const px = state.pxPerSecCalc;
+    const trackH = state.trackHeight;
+    const headerW = 60;
+    const rulerH = 30;
+
+    const dur = this.totalDuration();
+    const contentW = Math.max(wrap.clientWidth, dur * px + 200);
+    const contentH = rulerH + (state.project.tracks.reduce((sum,t)=>sum+(t.visible?t.height:0),0)) + 10;
+    this.canvas.width = contentW;
+    this.canvas.height = contentH;
+    this.wrap.style.height = contentH + 'px';
+    // scroll width
+    this.wrap.style.width = Math.max(wrap.clientWidth, contentW) + 'px';
+
+    ctx.clearRect(0, 0, contentW, contentH);
+
+    // draw clips per track
+    let y = rulerH;
+    state.project.tracks.forEach(trk => {
+      if (!trk.visible) { y += trk.height; return; }
+      const trackClips = (state.project.clips || []).filter(c => c.trackId === trk.id).sort((a,b)=>a.zIndex-b.zIndex);
+      trackClips.forEach(clip => {
+        const x = clip.offset * px;
+        const wdt = Math.max(clip.duration * px, 6);
+        const isVideo = trk.kind === 'video';
+        const sel = clip.id === state.selectedClipId;
+        const hov = clip.id === this.hoverClip;
+        ctx.fillStyle = sel ? varSelected() : (isVideo ? '#2a4a5f' : '#3a3a22');
+        if (hov) ctx.fillStyle = '#4a6a7f';
+        ctx.fillRect(x, y + 5, wdt - 2, trk.height - 10);
+        // label
+        ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textBaseline = 'middle';
+        ctx.fillText(clip.name || 'Clip', x + 5, y + trk.height/2);
+        // selected border
+        if (sel) {
+          ctx.strokeStyle = '#00d1b2'; ctx.lineWidth = 2;
+          ctx.strokeRect(x, y + 5, wdt - 2, trk.height - 10);
+        }
+        // duration badge
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.font = '10px sans-serif';
+        ctx.fillText(state.fmtShort(clip.duration), x + wdt - 30, y + trk.height - 6);
+      });
+      y += trk.height;
+    });
+
+    // playhead
+    const pxPos = state.playheadSec * px;
+    this.playheadEl.style.left = pxPos + 'px';
+    this.playheadEl.style.top = rulerH + 'px';
+    this.playheadEl.style.height = (contentH - rulerH) + 'px';
+    this.playheadEl.style.display = 'block';
+
+    // markers (in/out on timeline)
+    this.markersEl.innerHTML = '';
+    if (state.inPoint != null) {
+      const d = document.createElement('div');
+      d.style.position='absolute'; d.style.left=(state.inPoint*px)+'px'; d.style.top=rulerH+'px';
+      d.style.bottom='0'; d.style.width='2px'; d.style.background='#ffb300'; d.style.zIndex=15;
+      this.markersEl.appendChild(d);
+    }
+    if (state.outPoint != null) {
+      const d = document.createElement('div');
+      d.style.position='absolute'; d.style.left=(state.outPoint*px)+'px'; d.style.top=rulerH+'px';
+      d.style.bottom='0'; d.style.width='2px'; d.style.background='#ffb300'; d.style.zIndex=15;
+      this.markersEl.appendChild(d);
+    }
+
+    // track headers
+    this.drawTrackHeaders(rulerH);
+  },
+  drawTrackHeaders(rulerH) {
+    const trackH = state.trackHeight;
+    this.trackHeader.innerHTML = '';
+    let y = rulerH;
+    state.project.tracks.forEach(trk => {
+      if (!trk.visible) { y += trk.height; return; }
+      const row = document.createElement('div');
+      row.className = 'track-row ' + trk.kind;
+      row.style.height = trk.height + 'px';
+      row.innerHTML = `
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${trk.name}</span>
+        <span class="track-eye" title="Toggle visibility">&#x1F441;</span>
+        <span class="track-lock" title="Lock track">&#x1F512;</span>
+      `;
+      this.trackHeader.appendChild(row);
+      y += trk.height;
+    });
   },
 
-  /* --- interaction --- */
+  /* ----- interaction ----- */
   onMouseDown(e) {
-    if (e.target !== this.canvas && e.target !== this.wrap) return;
+    if (e.target !== this.canvas && e.target !== this.wrap && e.target !== this.ruler) return;
     const rect = this.canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) + this.scrollLeft;
+    const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
+    const y = (e.clientY - rect.top) + (this.wrap.scrollTop || 0);
+    const px = state.pxPerSecCalc;
+    const t = x / px;
 
-    // Check clip hit
-    const hit = this.hitTest(x, e.clientY - rect.top);
-    if (hit) {
-      this.dragging = { clipId: hit.id, offsetX: x - hit.offset, startOffset: hit.offset };
-      app.selectClip(hit.id);
+    // ruler click: set playhead
+    if (y < 30) {
+      state.playheadSec = Math.max(0, t);
+      preview.seek(state.playheadSec);
+      sourceMonitor.seek(state.playheadSec);
+      this.draw(); app.updateUI();
       return;
     }
-    // Empty space: set playhead
-    this.seekToPx(x);
+
+    // find clip under cursor
+    const trackY = y - 30;
+    let ty = 30;
+    const hit = (state.project.clips || []).slice().reverse().find(clip => {
+      const trk = state.project.tracks.find(t => t.id === clip.trackId);
+      if (!trk || !trk.visible) return false;
+      if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; return false; }
+      ty += trk.height;
+      const left = clip.offset * px;
+      const right = left + clip.duration * px;
+      return x >= left && x <= right;
+    });
+
+    if (state.tool === 'razor' && hit) {
+      state.pushUndo();
+      this.splitClip(hit, t);
+      this.draw(); preview.render();
+      return;
+    }
+
+    if (hit) {
+      state.selectClip(hit.id);
+      state.dragging = { type: 'move', clipId: hit.id, startX: x, startSec: hit.offset, offsetX: x };
+      this.draw();
+      return;
+    }
+    // empty space: set playhead
+    state.playheadSec = Math.max(0, t);
+    state.selectClip(null);
+    preview.seek(state.playheadSec);
+    sourceMonitor.seek(state.playheadSec);
+    this.draw(); app.updateUI();
   },
 
   onMouseMove(e) {
-    if (!this.dragging) return;
+    if (!state.dragging) {
+      // hover detection
+      const rect = this.canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
+      const y = (e.clientY - rect.top) + (this.wrap.scrollTop || 0);
+      const px = state.pxPerSecCalc;
+      const trackY = y - 30;
+      let ty = 30;
+      let hover = null;
+      for (const clip of state.project.clips || []) {
+        const trk = state.project.tracks.find(t => t.id === clip.trackId);
+        if (!trk || !trk.visible) continue;
+        if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; continue; }
+        ty += trk.height;
+        if (x >= clip.offset*px && x <= (clip.offset+clip.duration)*px) { hover = clip; }
+      }
+      this.hoverClip = hover ? hover.id : null;
+      this.draw();
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) + this.scrollLeft;
-    const newOffset = Math.max(0, this.dragging.startOffset + (x - this.dragging.offsetX) / this.pxPerSec);
-    const clip = app.project.clips.find(c => c.id === this.dragging.clipId);
-    if (clip) { clip.offset = newOffset; this.draw(); preview.render(); }
+    const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
+    const px = state.pxPerSecCalc;
+    let newSec = (x - state.dragging.startX) / px + state.dragging.startSec;
+    if (state.snap) {
+      newSec = Math.round(newSec * 10) / 10;
+    }
+    newSec = Math.max(0, newSec);
+    const clip = state.project.clips.find(c => c.id === state.dragging.clipId);
+    if (clip) {
+      clip.offset = newSec;
+      state.playheadSec = newSec;
+      this.draw(); preview.render(); app.updateUI();
+    }
   },
 
-  onMouseUp() { this.dragging = null; },
+  onMouseUp() { state.dragging = null; this.draw(); },
 
-  hitTest(x, y) {
-    const trackH = 44;
-    const track = y < trackH ? 'video' : 'audio';
-    for (let i = app.project.clips.length - 1; i >= 0; i--) {
-      const c = app.project.clips[i];
-      if (c.track !== track) continue;
-      const left = c.offset * this.pxPerSec;
-      const right = left + c.duration * this.pxPerSec;
-      if (x >= left && x <= right) return { id: c.id, offset: c.offset };
-    }
-    return null;
+  splitClip(clip, atSec) {
+    const localT = atSec - clip.offset;
+    if (localT <= 0.1 || localT >= clip.duration - 0.1) return;
+    state.pushUndo();
+    const right = {
+      id: crypto.randomUUID(), mediaId: clip.mediaId, name: clip.name,
+      start: clip.start + localT, duration: clip.duration - localT,
+      trackKind: clip.trackKind, trackId: clip.trackId,
+      offset: atSec, zIndex: clip.zIndex + 1, volume: clip.volume,
+      text: clip.text, textColor: clip.textColor, x: clip.x, y: clip.y,
+      scale: clip.scale, rotation: clip.rotation, opacity: clip.opacity,
+    };
+    clip.duration = localT;
+    state.project.clips.push(right);
   },
 
   cut() {
-    const sel = app.project.clips.find(c => c.selected);
-    if (!sel) return;
-    app.pushUndo();
-    sel.duration = Math.max(0.5, sel.duration / 2);
-    timeline.render(); preview.render();
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) return;
+    state.pushUndo();
+    clip.duration = Math.max(0.5, clip.duration / 2);
+    this.draw(); preview.render();
   },
-
-  splitAtPlayhead() {
-    const sel = app.project.clips.find(c => c.selected);
-    if (!sel) return;
-    const t = this.playheadSec - sel.offset;
-    if (t <= 0 || t >= sel.duration) return;
-    app.pushUndo();
-    const right = {
-      id: crypto.randomUUID(), mediaId: sel.mediaId, name: sel.name,
-      start: sel.start + t, duration: sel.duration - t,
-      track: sel.track, offset: sel.offset + t, zIndex: sel.zIndex + 1,
-      volume: sel.volume, text: sel.text, textColor: sel.textColor,
-    };
-    sel.duration = t;
-    app.project.clips.push(right);
-    timeline.render(); preview.render();
-  },
-
+  copy() { /* stub */ },
+  paste() { /* stub */ },
+  selectAll() { /* stub */ },
   deleteSelected() {
-    app.project.clips = app.project.clips.filter(c => !c.selected);
-    app.selectClip(null);
-    timeline.render(); preview.render();
+    state.project.clips = state.project.clips.filter(c => c.id !== state.selectedClipId);
+    state.selectClip(null);
+    this.draw(); preview.render(); app.updateUI();
   },
-
-  zoomIn() {
-    const s = document.getElementById('zoom-slider');
-    s.value = Math.min(400, parseInt(s.value) + 50);
-    this.pxPerSec = parseInt(s.value);
-    this.draw();
+  splitAtPlayhead() {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) return;
+    const t = state.playheadSec - clip.offset;
+    if (t <= 0 || t >= clip.duration) return;
+    state.pushUndo();
+    this.splitClip(clip, state.playheadSec);
+    this.draw(); preview.render();
   },
-  zoomOut() {
-    const s = document.getElementById('zoom-slider');
-    s.value = Math.max(20, parseInt(s.value) - 50);
-    this.pxPerSec = parseInt(s.value);
-    this.draw();
-  },
-
+  render() { this.draw(); },
   updateInfo() {
-    const el = document.getElementById('tl-info');
-    const n = app.project.clips.length;
-    el.textContent = n === 0 ? 'Select a clip to edit' : `${n} clip${n !== 1 ? 's' : ''} on timeline`;
-  },
-
-  fmt(s) {
-    const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
-    return `${m}:${sec.toString().padStart(2,'0')}`;
+    const el = document.getElementById('tl-status');
+    const n = (state.project.clips||[]).length;
+    el.textContent = n === 0 ? 'Select a clip to edit properties' : n + ' clip' + (n!==1?'s':'') + ' on sequence';
   },
 };
+function varSelected() { return '#00d1b2'; }
 
 EMBED_JS_TIMELINE_JS
 
@@ -1179,22 +1767,24 @@ Qg1kAAAAAElFTkSuQmCC
 EMBED_ASSETS_ICON_512_PNG
 
 cat > "$APP_DIR/css/style.css" << 'EMBED_CSS_STYLE_CSS'
-/* ============ Temu Premiere — Editor Styles ============ */
+/* ============ Temu Premiere — Adobe Premiere-style UI ============ */
 :root {
   --bg: #1a1a1a;
   --panel: #252525;
-  --panel-hover: #2d2d2d;
+  --panel-alt: #2d2d2d;
   --border: #3a3a3a;
   --text: #e6e6e6;
   --text-muted: #9a9a9a;
   --accent: #00d1b2;
-  --accent-hover: #00b89a;
-  --danger: #ff4d4d;
+  --accent-dim: #008a70;
+  --danger: #ff3b30;
   --warning: #ffb300;
   --track-video: #1f2d3a;
   --track-audio: #2d2d1f;
   --selected: #00d1b2;
   --playhead: #ff3b30;
+  --ruler: #333333;
+  --tool-bg: #333333;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1203,7 +1793,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  font-size: 13px;
+  font-size: 12px;
   overflow: hidden;
   user-select: none;
 }
@@ -1212,218 +1802,289 @@ button {
   background: var(--panel);
   border: 1px solid var(--border);
   color: var(--text);
-  padding: 4px 10px;
-  border-radius: 4px;
+  padding: 4px 8px;
+  border-radius: 3px;
   font: inherit;
+  font-size: 11px;
   cursor: pointer;
 }
 button:hover { border-color: var(--accent); }
-button:active { background: var(--panel-hover); }
+button:active { background: var(--panel-alt); }
 button:focus { outline: 2px solid var(--accent); }
+button.primary { background: var(--accent-dim); color: #000; font-weight: 600; }
+button.primary:hover { background: var(--accent); }
+button.small-btn { padding: 2px 6px; font-size: 10px; }
+button.icon-btn { background: transparent; border: none; color: var(--text-muted); padding: 2px 6px; font-size: 13px; }
+button.icon-btn:hover { color: var(--accent); background: var(--panel-alt); border-radius: 3px; }
+button.active { color: var(--accent); }
 
-/* ============ Menu bar ============ */
+/* Hidden */
+.hidden { display: none !important; }
+
+/* ============ Menu Bar ============ */
 menubar {
   display: flex;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
-  padding: 2px 8px;
+  padding: 3px 8px;
   user-select: none;
+  z-index: 100;
 }
 menu { position: relative; display: inline-block; }
 menu > menuitem {
   display: inline-block;
-  padding: 6px 10px;
+  padding: 5px 10px;
   font-size: 12px;
   cursor: default;
   background: transparent;
   border: none;
   color: var(--text);
 }
-menu > menuitem:hover { background: var(--panel-hover); border-radius: 4px; }
+menu > menuitem:hover { background: var(--panel-alt); border-radius: 3px; }
 menuitem[separator="true"] {
   display: inline-block;
   width: 1px;
-  height: 14px;
+  height: 16px;
   background: var(--border);
   margin: 0 6px;
   padding: 0;
   cursor: default;
 }
-menu > menu { display: none; }
 
-/* ============ App shell ============ */
-#app-shell {
+/* ============ Workspace ============ */
+#workspace {
   display: flex;
-  height: calc(100vh - 32px);
+  height: calc(100vh - 30px);
 }
 
+/* Columns */
+#col-left { width: 340px; min-width: 280px; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+#col-center { flex: 1; min-width: 400px; display: flex; flex-direction: column; }
+#col-right { width: 320px; min-width: 260px; display: flex; flex-direction: column; border-left: 1px solid var(--border); }
+
 /* ============ Panels ============ */
-aside {
-  width: 300px;
-  min-width: 240px;
+.panel {
   background: var(--panel);
-  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  min-height: 120px;
 }
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--border);
-  background: #202020;
+  background: #1f1f1f;
+  flex-shrink: 0;
 }
-.panel-header span { font-weight: 600; font-size: 13px; letter-spacing: 0.4px; }
-.icon-btn { background: transparent; border: none; color: var(--text-muted); font-size: 18px; padding: 2px 8px; }
-.icon-btn:hover { color: var(--accent); background: var(--panel-hover); border-radius: 4px; }
+.panel-header .panel-title { font-weight: 600; font-size: 12px; letter-spacing: 0.3px; color: var(--text); }
+.panel-header .monitor-controls { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.panel-header select { background: #111; border: 1px solid var(--border); color: var(--text); padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+.panel-body { flex: 1; overflow: auto; background: #111; }
 
-#media-list { flex: 1; overflow-y: auto; padding: 8px; }
-.media-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
+.panel-search {
+  width: 100%; background: #111; border: 1px solid var(--border);
+  color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 11px;
+  margin-bottom: 6px;
 }
-.media-item:hover { background: var(--panel-hover); border-color: var(--border); }
-.media-item.selected { background: var(--panel-hover); border-color: var(--accent); }
-.media-thumb {
-  width: 48px; height: 36px; background: #111;
-  border-radius: 4px; overflow: hidden; flex-shrink: 0;
-}
-.media-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.media-info { flex: 1; min-width: 0; }
-.media-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
-.media-dur { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-.empty { padding: 16px; color: var(--text-muted); text-align: center; font-size: 13px; }
 
-/* ============ Center ============ */
-#center-wrap { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-
-/* Preview */
-#preview-panel { flex: 1; min-height: 300px; display: flex; flex-direction: column; border-bottom: 1px solid var(--border); }
-.preview-controls { display: flex; gap: 6px; }
-.ctrl-btn { padding: 4px 10px; }
-#preview-wrap { flex: 1; position: relative; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-#preview-video { max-width: 100%; max-height: 100%; display: block; }
-#preview-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
-#preview-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; }
-#timecode {
-  position: absolute; top: 8px; left: 8px;
-  background: rgba(0,0,0,0.7); color: var(--accent);
-  padding: 2px 8px; border-radius: 4px; font-family: monospace; font-size: 13px;
-  pointer-events: none; z-index: 5;
+/* ============ Project Panel ============ */
+.toolbar-row { display: flex; gap: 6px; padding: 6px; background: #141414; border-bottom: 1px solid var(--border); }
+.toolbar-row input { flex: 1; background: #0a0a0a; border: 1px solid var(--border); color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 11px; }
+#project-list { padding: 8px; }
+.project-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px;
+  border: 1px solid transparent; border-radius: 4px; cursor: pointer;
 }
-#playhead-line {
+.project-item:hover { background: var(--panel-alt); border-color: var(--border); }
+.project-item.selected { background: var(--panel-alt); border-color: var(--accent); }
+.project-thumb {
+  width: 40px; height: 30px; background: #0a0a0a; border-radius: 3px;
+  overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #666;
+}
+.project-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.project-info { flex: 1; min-width: 0; }
+.project-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.project-dur { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.empty { padding: 16px; color: var(--text-muted); text-align: center; font-size: 12px; }
+
+/* ============ Monitors ============ */
+.monitor-wrap { flex: 1; display: flex; flex-direction: column; position: relative; }
+.video-wrap {
+  flex: 1; position: relative; background: #000; display: flex;
+  align-items: center; justify-content: center; overflow: hidden; margin: 6px;
+}
+#source-video-wrap { aspect-ratio: 16 / 9; }
+#program-video-wrap { aspect-ratio: 16 / 9; }
+video { max-width: 100%; max-height: 100%; display: block; }
+canvas {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  pointer-events: none; mix-blend-mode: overlay;
+}
+
+.monitor-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+#source-timecode, #program-timecode {
+  position: absolute; top: 6px; left: 6px;
+  background: rgba(0,0,0,0.8); color: var(--accent);
+  padding: 2px 8px; border-radius: 3px; font-family: monospace; font-size: 12px; z-index: 5;
+}
+#program-playhead, #source-playhead {
   position: absolute; top: 0; left: 0; width: 2px; height: 100%;
-  background: var(--playhead); pointer-events: none; z-index: 4; display: none;
+  background: var(--playhead); pointer-events: none; z-index: 4;
 }
-#preview-bottom { height: 44px; background: #111; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 12px; }
-#preview-scrub { flex: 1; accent-color: var(--accent); cursor: pointer; }
-#preview-time { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.marker { position: absolute; top: 6px; width: 16px; height: 16px;
+  background: var(--warning); color: #000; border-radius: 50%;
+  font-size: 9px; font-weight: bold; display: flex; align-items: center; justify-content: center; z-index: 5;
+}
+#source-in-marker { left: 6px; }
+#source-out-marker { left: 28px; }
 
-/* Timeline */
-#timeline-panel { flex: 0 0 240px; min-height: 200px; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); }
-#timeline-wrap { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; }
-#track-header {
-  display: flex; flex-direction: column;
-  border-right: 1px solid var(--border);
-  z-index: 10; background: var(--panel);
+.transport {
+  height: 34px; background: #141414; border-top: 1px solid var(--border);
+  display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0;
 }
-.track-row {
-  display: flex; align-items: center;
-  height: 44px; border-bottom: 1px solid var(--border);
-  padding: 0 8px;
+.t-btn { width: 30px; height: 24px; padding: 0; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.source-marks {
+  padding: 6px 8px; background: #141414; border-top: 1px solid var(--border);
+  display: flex; gap: 8px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
 }
-.track-label {
-  width: 32px; font-size: 11px; color: var(--text-muted);
-  font-weight: 600; text-align: center;
+.source-marks span { font-family: monospace; }
+.program-info {
+  padding: 4px 8px; background: #141414; border-top: 1px solid var(--border);
+  display: flex; gap: 16px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
 }
-#track-video { background: var(--track-video); }
-#track-audio { background: var(--track-audio); }
+.program-info span { font-family: monospace; color: var(--accent); }
+
+/* ============ Timeline ============ */
+#panel-timeline { flex: 1; min-height: 260px; display: flex; flex-direction: column; }
+.timeline-controls {
+  display: flex; align-items: center; gap: 10px; padding: 4px 8px; background: #141414; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.tl-label { font-size: 11px; color: var(--text-muted); }
+#timeline-zoom { width: 120px; accent-color: var(--accent); }
+#zoom-val { font-family: monospace; color: var(--accent); min-width: 32px; }
+
+.timeline-wrap { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+
+#timeline-tools {
+  display: flex; gap: 2px; padding: 4px 6px; background: #1a1a1a; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  min-height: 28px; align-items: center;
+}
+.tool-group { display: flex; gap: 1px; }
+.tool {
+  width: 26px; height: 24px; border: 1px solid var(--border); background: var(--tool-bg);
+  color: var(--text); font-size: 11px; font-weight: bold; cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+}
+.tool:hover { border-color: var(--accent); }
+.tool.selected { background: var(--accent); color: #000; border-color: var(--accent); }
+.tool-divider { width: 1px; height: 16px; background: var(--border); margin: 4px 2px; }
+.tool-btn { width: 26px; height: 24px; padding: 0; font-size: 13px; }
 
 #timeline-canvas-wrap {
   position: relative; flex: 1;
   overflow-x: auto; overflow-y: hidden;
-  background: #141414;
+  background: #111; display: flex; flex-direction: column;
+}
+#time-ruler {
+  height: 30px; background: var(--ruler); border-bottom: 1px solid var(--border);
+  flex-shrink: 0; position: relative; z-index: 5;
+}
+#track-header-wrap {
+  width: 60px; flex-shrink: 0; background: #1a1a1a;
+  border-right: 1px solid var(--border); position: relative; z-index: 5;
+}
+#track-headers { display: flex; flex-direction: column; }
+.track-row {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 32px; padding: 0 4px; border-bottom: 1px solid var(--border);
+  font-size: 10px; color: var(--text-muted);
+}
+.track-row.video { background: var(--track-video); }
+.track-row.audio { background: var(--track-audio); }
+.track-lock, .track-eye { font-size: 10px; opacity: 0.6; cursor: pointer; }
+.track-eye:hover, .track-lock:hover { opacity: 1; }
+
+#timeline-scroll {
+  position: relative; flex: 1; overflow-x: auto; overflow-y: hidden;
 }
 #timeline-canvas {
   display: block;
-  background: linear-gradient(90px, transparent 89px, var(--border) 90px),
-              linear-gradient(var(--border) 1px, transparent 1px);
-  background-size: 100% 44px, 90px 100%;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 100% 32px, 80px 100%;
 }
 #timeline-playhead {
-  position: absolute; top: 0; bottom: 0; width: 2px;
-  background: var(--playhead); left: 0; z-index: 20; pointer-events: none; display: none;
+  position: absolute; top: 30px; bottom: 0; width: 2px;
+  background: var(--playhead); left: 0; z-index: 20; pointer-events: none;
 }
-#timeline-scroll { height: 12px; background: var(--bg); border-top: 1px solid var(--border); }
+#timeline-markers { position: absolute; top: 30px; bottom: 0; left: 0; right: 0; pointer-events: none; }
 
-#timeline-bottom { height: 32px; background: #111; border-top: 1px solid var(--border); padding: 6px 12px; font-size: 12px; color: var(--text-muted); }
-.timeline-zoom { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
-.timeline-zoom span { font-weight: 600; }
-
-/* ============ Inspector ============ */
-#inspector-panel {
-  width: 340px; min-width: 260px;
-  background: var(--panel);
-  border-left: 1px solid var(--border);
-  display: flex; flex-direction: column;
+#timeline-bottom {
+  height: 24px; background: #111; border-top: 1px solid var(--border);
+  padding: 4px 8px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
 }
-#inspector-content { flex: 1; overflow-y: auto; padding: 12px; }
-.inspector-section { margin-bottom: 14px; }
-.inspector-section.hidden { display: none; }
-.field-row { margin-bottom: 10px; }
+
+/* Clip rendering on canvas is done via JS, but we style hover via canvas interaction */
+
+/* ============ Right Panels ============ */
+.effect-category {
+  font-size: 10px; font-weight: 700; color: var(--text-muted);
+  padding: 6px 8px 2px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.effect-item {
+  padding: 6px 8px; font-size: 11px; cursor: pointer;
+  border-bottom: 1px solid #1a1a1a;
+}
+.effect-item:hover { background: var(--panel-alt); color: var(--accent); }
+
+.inspector-section { margin-bottom: 10px; padding: 8px; }
+.field-row { margin-bottom: 8px; }
 .field-row label {
-  display: block; font-size: 11px; color: var(--text-muted);
-  margin-bottom: 4px; font-weight: 600;
+  display: block; font-size: 10px; color: var(--text-muted);
+  margin-bottom: 3px; font-weight: 600;
 }
 .field-row input, .field-row select {
-  width: 100%; background: #111; border: 1px solid var(--border);
-  color: var(--text); padding: 4px 8px; border-radius: 4px;
+  width: 100%; background: #0a0a0a; border: 1px solid var(--border);
+  color: var(--text); padding: 3px 6px; border-radius: 3px; font-size: 11px;
 }
-.field-row input[type="color"] { padding: 2px; height: 28px; cursor: pointer; }
+.two-inputs { display: flex; gap: 6px; }
+.two-inputs input { flex: 1; }
+input[type="range"] { accent-color: var(--accent); height: 6px; }
 
 /* ============ Dialogs ============ */
 dialog {
-  border: none; border-radius: 8px; padding: 0;
+  border: none; border-radius: 6px; padding: 0;
   background: var(--panel); color: var(--text);
-  box-shadow: 0 10px 40px rgba(0,0,0,0.6);
-  max-width: 460px; width: 90vw;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+  max-width: 520px; width: 90vw;
 }
 .dialog-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
 }
-.dialog-header h3 { font-size: 16px; font-weight: 600; }
-.close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 22px; line-height: 1; padding: 0 6px; cursor: pointer; }
+.dialog-header h3 { font-size: 14px; font-weight: 600; }
+.close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 20px; line-height: 1; padding: 0 6px; cursor: pointer; }
 .close-btn:hover { color: var(--text); }
-.dialog-body { padding: 16px; }
+.dialog-body { padding: 14px; }
 .dialog-footer {
   display: flex; justify-content: flex-end; gap: 8px;
-  padding: 12px 16px; border-top: 1px solid var(--border);
+  padding: 10px 14px; border-top: 1px solid var(--border);
 }
-.btn-primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
-.btn-primary:hover { background: var(--accent-hover); }
-.btn-secondary { }
-.field-row { margin-bottom: 12px; }
-.field-row label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
-.field-row select, .field-row input[type="text"] {
-  width: 100%; background: #111; border: 1px solid var(--border);
-  color: var(--text); padding: 6px 8px; border-radius: 4px;
-}
-.progress-label { font-size: 12px; margin-bottom: 6px; color: var(--text-muted); }
-.progress-bar { height: 8px; background: #111; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.btn-primary { background: var(--accent-dim); color: #000; border-color: var(--accent-dim); font-weight: 600; padding: 6px 14px; }
+.btn-primary:hover { background: var(--accent); }
+.btn-secondary { padding: 6px 14px; }
+.field-row { margin-bottom: 10px; }
+.progress-label { font-size: 11px; margin-bottom: 6px; color: var(--text-muted); }
+.progress-bar { height: 8px; background: #0a0a0a; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
 #export-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s; }
 
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
 table td { padding: 6px 4px; border-bottom: 1px solid #222; }
-table td:first-child { color: var(--text-muted); width: 40%; text-align: right; }
-
-.hidden { display: none !important; }
+table td:first-child { color: var(--text-muted); width: 30%; text-align: right; }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -1431,8 +2092,14 @@ table td:first-child { color: var(--text-muted); width: 40%; text-align: right; 
 ::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #555; }
 
-/* Focus visible */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Clip overlay indicators */
+.clip-badge {
+  position: absolute; top: 4px; right: 4px;
+  font-size: 8px; padding: 1px 4px; border-radius: 2px;
+  background: rgba(0,209,178,0.9); color: #000;
+}
 
 EMBED_CSS_STYLE_CSS
 

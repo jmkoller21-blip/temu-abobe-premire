@@ -1,200 +1,147 @@
 /* ============ app.js — coordinator ============ */
 const app = {
-  version: '1.0.0',
-  project: null,
-  undoStack: [],
-  redoStack: [],
-  maxUndo: 50,
-
   init() {
-    this.project = {
-      id: crypto.randomUUID(),
-      name: 'Untitled',
-      fps: 30,
-      resolution: '1280x720',
-      createdAt: Date.now(),
-      clips: [],
-      overlays: [],
-      audio: null,
-    };
+    state.init();
+    project.init();
+    sourceMonitor.init();
+    preview.init();
+    timeline.init();
+    effects.init? effects.init() : null;
+    lumetri.init();
+    exportMod.init();
 
-    // Wire menu shortcuts
-    window.addEventListener('keydown', (e) => this.onKey(e));
-
-    // Export dialog
-    document.getElementById('btn-export-start').addEventListener('click', () => {
-      exportMod.start();
+    // menu: import
+    document.getElementById('btn-overwrite')?.addEventListener('click', () => sourceMonitor.overwriteIntoTimeline());
+    // workspace switching
+    window.electronAPI?.getVersion?.().then(v => {
+      document.getElementById('about-version').textContent = v || state.version;
     });
-
-    // Persist to IndexedDB
-    storage.init().then(() => storage.load()).then(p => {
-      if (p) this.loadProject(p);
-    });
-
-    // Electron version
-    if (window.electronAPI) {
-      window.electronAPI.getVersion().then(v => {
-        document.getElementById('about-version').textContent = v || this.version;
-      });
-    }
-
-    this.updateUI();
+    this.updateAll();
   },
 
   onKey(e) {
     if (e.ctrlKey || e.metaKey) {
       switch (e.key.toLowerCase()) {
-        case 'i': e.preventDefault(); media.import(); break;
+        case 'i': e.preventDefault(); project.import(); break;
         case 's': e.preventDefault(); this.saveProject(); break;
         case 'e': e.preventDefault(); exportMod.open(); break;
         case 'z': e.preventDefault();
-          if (e.shiftKey) this.redo(); else this.undo();
+          if (e.shiftKey) state.redo(); else state.undo();
           break;
       }
       return;
     }
     switch (e.key.toLowerCase()) {
-      case ' ': e.preventDefault(); preview.togglePlay(); break;
-      case 's': timeline.splitAtPlayhead(); break;
-      case 'delete': timeline.deleteSelected(); break;
+      case ' ': e.preventDefault();
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+        preview.togglePlay();
+        if (!preview.video.paused) sourceMonitor.video.pause();
+        break;
+      case 'i': e.preventDefault(); sourceMonitor.setIn(); break;
+      case 'o': e.preventDefault(); sourceMonitor.setOut(); break;
+      case ',': e.preventDefault(); sourceMonitor.addToTimeline('insert'); break;
+      case '.': e.preventDefault(); sourceMonitor.addToTimeline('overwrite'); break;
+      case 's': e.preventDefault(); timeline.splitAtPlayhead(); break;
+      case 'delete': e.preventDefault(); timeline.deleteSelected(); break;
     }
   },
 
-  /* --- project state --- */
   newProject() {
     if (!confirm('Start a new project? Unsaved changes will be lost.')) return;
-    this.project = {
-      id: crypto.randomUUID(),
-      name: 'Untitled',
-      fps: 30,
-      resolution: '1280x720',
-      createdAt: Date.now(),
-      clips: [],
-      overlays: [],
-      audio: null,
-    };
-    this.undoStack = []; this.redoStack = [];
-    media.render();
-    timeline.render();
-    preview.render();
-    this.updateUI();
+    state.newProject();
   },
-
   openProject() {
     const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.tpjson';
+    input.type = 'file'; input.accept = '.tpjson';
     input.onchange = (e) => {
       const f = e.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = (ev) => {
-        try {
-          const p = JSON.parse(ev.target.result);
-          this.loadProject(p);
-        } catch (err) { alert('Invalid project file.'); }
+        try { state.loadProject(JSON.parse(ev.target.result)); }
+        catch (err) { alert('Invalid project file.'); }
       };
       r.readAsText(f);
     };
     input.click();
   },
-
   saveProject() {
-    const blob = new Blob([JSON.stringify(this.project, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(state.project, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = `${this.project.name}.tpjson`;
+    a.href = url; a.download = (state.project.name || 'sequence') + '.tpjson';
     a.click();
     URL.revokeObjectURL(url);
-    storage.save(this.project);
+    storage.save(state.project);
   },
-
-  loadProject(p) {
-    this.project = p;
-    media.render(); timeline.render(); preview.render();
-    this.updateUI();
-  },
-
-  pushUndo() {
-    const snap = JSON.parse(JSON.stringify(this.project));
-    this.undoStack.push(snap);
-    if (this.undoStack.length > this.maxUndo) this.undoStack.shift();
-    this.redoStack = [];
-  },
-
-  undo() {
-    if (this.undoStack.length === 0) return;
-    this.redoStack.push(JSON.parse(JSON.stringify(this.project)));
-    const prev = this.undoStack.pop();
-    this.project = prev;
-    media.render(); timeline.render(); preview.render();
-    this.updateUI();
-  },
-
-  redo() {
-    if (this.redoStack.length === 0) return;
-    this.undoStack.push(JSON.parse(JSON.stringify(this.project)));
-    const next = this.redoStack.pop();
-    this.project = next;
-    media.render(); timeline.render(); preview.render();
-    this.updateUI();
-  },
-
-  addClip(mediaItem) {
-    this.pushUndo();
-    const clip = {
-      id: crypto.randomUUID(),
-      mediaId: mediaItem.id,
-      name: mediaItem.name,
-      start: 0,
-      duration: mediaItem.duration || 5,
-      track: 'video',
-      offset: this.project.clips.length * 4, // stagger
-      zIndex: this.project.clips.length,
-      volume: 100,
-      text: '',
-      textColor: '#ffffff',
-    };
-    this.project.clips.push(clip);
-    timeline.render();
-    this.updateUI();
-  },
-
-  selectClip(id) {
-    this.project.clips.forEach(c => c.selected = (c.id === id));
-    timeline.render();
-    this.updateInspector(id);
-  },
-
-  updateInspector(id) {
-    const none = document.getElementById('inspector-none');
-    const clipSec = document.getElementById('inspector-clip');
-    if (!id) { none.classList.remove('hidden'); clipSec.classList.add('hidden'); return; }
-    const clip = this.project.clips.find(c => c.id === id);
-    if (!clip) return;
-    none.classList.add('hidden'); clipSec.classList.remove('hidden');
-    document.getElementById('prop-clip-name').value = clip.name || '';
-    document.getElementById('prop-clip-start').value = clip.start;
-    document.getElementById('prop-clip-dur').value = clip.duration;
-    document.getElementById('prop-clip-vol').value = clip.volume;
-    document.getElementById('prop-clip-text').value = clip.text;
-    document.getElementById('prop-clip-text-color').value = clip.textColor;
-
-    document.getElementById('prop-clip-name').onchange = (e) => { clip.name = e.target.value; timeline.render(); };
-    document.getElementById('prop-clip-start').onchange = (e) => { clip.start = parseFloat(e.target.value) || 0; preview.render(); };
-    document.getElementById('prop-clip-dur').onchange = (e) => { clip.duration = parseFloat(e.target.value) || 1; timeline.render(); preview.render(); };
-    document.getElementById('prop-clip-vol').oninput = (e) => { clip.volume = parseInt(e.target.value) || 100; };
-    document.getElementById('prop-clip-text').onchange = (e) => { clip.text = e.target.value; preview.render(); };
-    document.getElementById('prop-clip-text-color').onchange = (e) => { clip.textColor = e.target.value; preview.render(); };
-  },
-
-  updateUI() {
-    const play = document.getElementById('btn-play');
-    if (play) play.textContent = preview.isPlaying() ? '&#10073;&#10073;' : '&#9654;';
-  },
-
   quit() { if (window.electronAPI) window.close(); else window.close(); },
   showAbout() { document.getElementById('about-dialog').showModal(); },
   closeAbout() { document.getElementById('about-dialog').close(); },
   showShortcuts() { document.getElementById('shortcuts-dialog').showModal(); },
   closeShortcuts() { document.getElementById('shortcuts-dialog').close(); },
+  setWorkspace(ws) {
+    document.querySelectorAll('menuitem[label^="Workspace:"]').forEach(m => m.classList.remove('active'));
+    // simple: hide/show right panels
+    const panels = document.querySelectorAll('#col-right .panel');
+    panels.forEach(p => p.style.display = 'none');
+    if (ws === 'editing') {
+      document.getElementById('panel-effects').style.display = '';
+      document.getElementById('panel-properties').style.display = '';
+      document.getElementById('panel-lumetri').style.display = '';
+    } else if (ws === 'color') {
+      document.getElementById('panel-lumetri').style.display = '';
+    } else if (ws === 'audio') {
+      document.getElementById('panel-effects').style.display = '';
+    }
+  },
+
+  updateAll() {
+    this.updateUI();
+    project.render();
+    sourceMonitor.render();
+    preview.render();
+    timeline.render();
+    this.updateInspector();
+  },
+  updateUI() {
+    const sp = document.getElementById('btn-source-play');
+    const pp = document.getElementById('btn-program-play');
+    if (sp) sp.textContent = sourceMonitor.isPlaying() ? '&#x25A0;' : '&#x25B6;';
+    if (pp) pp.textContent = preview.isPlaying() ? '&#x25A0;' : '&#x25B6;';
+    document.getElementById('btn-snap').classList.toggle('active', state.snap);
+    document.getElementById('btn-link').classList.toggle('active', state.linked);
+    document.getElementById('btn-loop').classList.toggle('active', state.loop);
+  },
+  updateInspector() {
+    const none = document.getElementById('props-none');
+    const clip = document.getElementById('props-clip');
+    if (!state.selectedClipId) { none.classList.remove('hidden'); clip.classList.add('hidden'); return; }
+    const c = state.project.clips.find(x => x.id === state.selectedClipId);
+    if (!c) return;
+    none.classList.add('hidden'); clip.classList.remove('hidden');
+    document.getElementById('prop-name').value = c.name || '';
+    document.getElementById('prop-duration').value = c.duration;
+    document.getElementById('prop-x').value = c.x || 0;
+    document.getElementById('prop-y').value = c.y || 0;
+    document.getElementById('prop-scale').value = c.scale || 100;
+    document.getElementById('prop-rotation').value = c.rotation || 0;
+    document.getElementById('prop-opacity').value = c.opacity || 100;
+    document.getElementById('prop-volume').value = c.volume || 100;
+    document.getElementById('prop-text').value = c.text || '';
+    document.getElementById('prop-text-color').value = c.textColor || '#ffffff';
+
+    const bind = (id, key) => {
+      const el = document.getElementById(id);
+      el.onchange = () => { c[key] = el.value; preview.render(); };
+      el.oninput = () => { c[key] = el.value; preview.render(); };
+    };
+    bind('prop-duration','duration');
+    bind('prop-x','x');
+    bind('prop-y','y');
+    bind('prop-scale','scale');
+    bind('prop-rotation','rotation');
+    bind('prop-opacity','opacity');
+    bind('prop-volume','volume');
+    bind('prop-text','text');
+    bind('prop-text-color','textColor');
+  },
 };

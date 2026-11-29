@@ -3,22 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Temu Premiere — Lightweight Video Editor</title>
+<title>Temu Premiere — Video Editor</title>
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-<!-- ============ MENU BAR ============ -->
-<menubar id="app-menu">
+<!-- ============ TOP MENU BAR ============ -->
+<menubar id="main-menu">
   <menu label="File">
     <menuitem label="New Project" onclick="app.newProject()"></menuitem>
-    <menuitem label="Open Project" onclick="app.openProject()"></menuitem>
-    <menuitem label="Save Project" onclick="app.saveProject()"></menuitem>
+    <menuitem label="Open…" onclick="app.openProject()"></menuitem>
+    <menuitem label="Save" onclick="app.saveProject()"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Import Media…" onclick="media.import()"></menuitem>
+    <menuitem label="Import Media…" onclick="project.import()"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Export…" onclick="export.open()"></menuitem>
+    <menuitem label="Export…" onclick="exportMod.open()"></menuitem>
     <menuitem label="Exit" onclick="app.quit()"></menuitem>
   </menu>
   <menu label="Edit">
@@ -26,14 +26,28 @@
     <menuitem label="Redo" onclick="app.redo()"></menuitem>
     <menuitem separator="true"></menuitem>
     <menuitem label="Cut" onclick="timeline.cut()"></menuitem>
-    <menuitem label="Split at Playhead" onclick="timeline.splitAtPlayhead()"></menuitem>
-    <menuitem label="Delete" onclick="timeline.deleteSelected()"></menuitem>
+    <menuitem label="Copy" onclick="timeline.copy()"></menuitem>
+    <menuitem label="Paste" onclick="timeline.paste()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Select All" onclick="timeline.selectAll()"></menuitem>
+  </menu>
+  <menu label="Sequence">
+    <menuitem label="Add Video Track" onclick="timeline.addVideoTrack()"></menuitem>
+    <menuitem label="Add Audio Track" onclick="timeline.addAudioTrack()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Render In to Out" onclick="preview.renderRange()"></menuitem>
+  </menu>
+  <menu label="Markers">
+    <menuitem label="Set In Point (I)" onclick="sourceMonitor.setIn()"></menuitem>
+    <menuitem label="Set Out Point (O)" onclick="sourceMonitor.setOut()"></menuitem>
+    <menuitem label="Clear In/Out" onclick="sourceMonitor.clearInOut()"></menuitem>
   </menu>
   <menu label="View">
-    <menuitem label="Zoom In" onclick="timeline.zoomIn()"></menuitem>
-    <menuitem label="Zoom Out" onclick="timeline.zoomOut()"></menuitem>
+    <menuitem label="Fit to Window" onclick="programMonitor.fit()"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Fit to Window" onclick="preview.fit()"></menuitem>
+    <menuitem label="Workspace: Editing" onclick="app.setWorkspace('editing')" class="active"></menuitem>
+    <menuitem label="Workspace: Color" onclick="app.setWorkspace('color')"></menuitem>
+    <menuitem label="Workspace: Audio" onclick="app.setWorkspace('audio')"></menuitem>
   </menu>
   <menu label="Help">
     <menuitem label="Keyboard Shortcuts" onclick="app.showShortcuts()"></menuitem>
@@ -42,138 +56,238 @@
   </menu>
 </menubar>
 
-<div id="app-shell">
-  <!-- ============ LEFT: MEDIA LIBRARY ============ -->
-  <aside id="media-panel">
-    <div class="panel-header">
-      <span>Media Library</span>
-      <button id="btn-import" class="icon-btn" title="Import media (Ctrl+I)">&#x1F4CE;</button>
-    </div>
-    <div id="media-list" class="media-list"></div>
-    <div id="media-empty" class="empty">No media imported yet.</div>
-  </aside>
+<!-- ============ MAIN WORKSPACE ============ -->
+<div id="workspace">
 
-  <!-- ============ CENTER: TIMELINE + PREVIEW ============ -->
-  <div id="center-wrap">
-    <div id="preview-panel">
+  <!-- Left Column: Project + Source Monitor -->
+  <div id="col-left">
+    <!-- Project / Media Panel -->
+    <div class="panel" id="panel-project">
       <div class="panel-header">
-        <span>Preview</span>
-        <div class="preview-controls">
-          <button id="btn-play" class="ctrl-btn" title="Play / Space">&#9654;</button>
-          <button id="btn-stop" class="ctrl-btn" title="Stop">&#9209;</button>
-        </div>
+        <span class="panel-title">Project</span>
+        <button class="icon-btn" onclick="project.import()" title="Import Media">&#x1F4CE;</button>
+        <button class="icon-btn" onclick="project.viewToggle()" id="project-view-btn" title="List/Icon view">&#x1F4CB;</button>
       </div>
-      <div id="preview-wrap">
-        <video id="preview-video" preload="metadata" playsinline></video>
-        <canvas id="preview-canvas"></canvas>
-        <div id="preview-overlay">
-          <div id="timecode">00:00:00:00</div>
-          <div id="playhead-line"></div>
+      <div class="panel-body" id="project-body">
+        <div class="toolbar-row">
+          <input type="text" id="project-search" placeholder="Search media…">
+          <button class="icon-btn" onclick="project.refresh()">&#x21BB;</button>
         </div>
-      </div>
-      <div id="preview-bottom">
-        <input id="preview-scrub" type="range" min="0" max="100" value="0">
-        <div id="preview-time"><span id="cur-time">0:00</span> / <span id="dur-time">0:00</span></div>
+        <div id="project-list" class="project-view"></div>
+        <div id="project-empty" class="empty">No media imported.</div>
       </div>
     </div>
 
-    <div id="timeline-panel">
+    <!-- Source Monitor -->
+    <div class="panel" id="panel-source">
       <div class="panel-header">
-        <span>Timeline</span>
-        <div class="timeline-zoom">
-          <span>Zoom</span>
-          <input id="zoom-slider" type="range" min="20" max="400" value="100">
-        </div>
+        <span class="panel-title">Source Monitor</span>
+        <button class="icon-btn" onclick="timeline.addSelectedToTimeline()" id="btn-overwrite" title="Insert (comma)">Insert</button>
+        <button class="icon-btn" onclick="timeline.addSelectedToTimeline('overwrite')" title="Overwrite (period)">Overwrite</button>
       </div>
-      <div id="timeline-wrap">
-        <div id="track-header">
-          <div class="track-row" id="track-video">
-            <div class="track-label">V1</div>
-          </div>
-          <div class="track-row" id="track-audio">
-            <div class="track-label">A1</div>
+      <div class="monitor-wrap">
+        <div id="source-video-wrap">
+          <video id="source-video" preload="metadata" playsinline></video>
+          <canvas id="source-canvas"></canvas>
+          <div id="source-overlay">
+            <div id="source-timecode">00:00:00:00</div>
+            <div class="marker" id="source-in-marker">I</div>
+            <div class="marker" id="source-out-marker">O</div>
+            <div id="source-playhead"></div>
           </div>
         </div>
-        <div id="timeline-canvas-wrap">
-          <canvas id="timeline-canvas"></canvas>
-          <div id="timeline-playhead"></div>
+        <div class="transport">
+          <button class="t-btn" onclick="sourceMonitor.shuttle(-2)">&#x25C0;&#x25C0;</button>
+          <button class="t-btn" onclick="sourceMonitor.stepBack()">&#x25C0;</button>
+          <button class="t-btn primary" id="btn-source-play" onclick="sourceMonitor.togglePlay()">&#x25A0;</button>
+          <button class="t-btn" onclick="sourceMonitor.stepFwd()">&#x25B6;</button>
+          <button class="t-btn" onclick="sourceMonitor.shuttle(2)">&#x25B6;&#x25B6;</button>
+          <input type="range" id="source-scrub" min="0" max="100" value="0">
         </div>
-        <div id="timeline-scroll" class="timeline-scroll"></div>
-      </div>
-      <div id="timeline-bottom">
-        <div id="tl-info">Select a clip to edit</div>
+        <div class="source-marks">
+          <span id="src-in-label">In: 00:00:00:00</span>
+          <span id="src-dur-label">Dur: 00:00:00:00</span>
+          <button class="small-btn" onclick="sourceMonitor.insertIntoTimeline()">Insert</button>
+          <button class="small-btn" onclick="sourceMonitor.overwriteIntoTimeline()">Overwrite</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- ============ RIGHT: INSPECTOR ============ -->
-  <aside id="inspector-panel">
-    <div class="panel-header">
-      <span>Inspector</span>
-    </div>
-    <div id="inspector-content">
-      <div class="inspector-section" id="inspector-none">
-        <p>Select a clip or the timeline to edit properties.</p>
-      </div>
-      <div class="inspector-section hidden" id="inspector-clip">
-        <div class="field-row">
-          <label>Clip name</label>
-          <input type="text" id="prop-clip-name">
-        </div>
-        <div class="field-row">
-          <label>Start (s)</label>
-          <input type="number" id="prop-clip-start" step="0.1">
-        </div>
-        <div class="field-row">
-          <label>Duration (s)</label>
-          <input type="number" id="prop-clip-dur" step="0.1">
-        </div>
-        <div class="field-row">
-          <label>Volume</label>
-          <input type="range" id="prop-clip-vol" min="0" max="200" step="10" value="100">
-        </div>
-        <div class="field-row">
-          <label>Text overlay</label>
-          <input type="text" id="prop-clip-text" placeholder="e.g. Game 1 — #24">
-        </div>
-        <div class="field-row">
-          <label>Text color</label>
-          <input type="color" id="prop-clip-text-color" value="#ffffff">
+  <!-- Center Column: Program Monitor + Timeline -->
+  <div id="col-center">
+    <!-- Program Monitor -->
+    <div class="panel" id="panel-program">
+      <div class="panel-header">
+        <span class="panel-title">Program Monitor</span>
+        <div class="monitor-controls">
+          <select id="program-quality"><option>1/2</option><option selected>1/1</option><option>2/1</option></select>
+          <button class="icon-btn" onclick="programMonitor.fit()">Fit</button>
         </div>
       </div>
+      <div class="monitor-wrap">
+        <div id="program-video-wrap">
+          <video id="program-video" preload="metadata" playsinline></video>
+          <canvas id="program-canvas"></canvas>
+          <div id="program-overlay">
+            <div id="program-timecode">00:00:00:00</div>
+            <div id="program-playhead"></div>
+          </div>
+        </div>
+        <div class="transport">
+          <button class="t-btn" onclick="preview.shuttle(-2)">&#x25C0;&#x25C0;</button>
+          <button class="t-btn" onclick="preview.stepBack()">&#x25C0;</button>
+          <button class="t-btn primary" id="btn-program-play" onclick="preview.togglePlay()">&#x25A0;</button>
+          <button class="t-btn" onclick="preview.stepFwd()">&#x25B6;</button>
+          <button class="t-btn" onclick="preview.shuttle(2)">&#x25B6;&#x25B6;</button>
+          <button class="t-btn" onclick="preview.loopToggle()" id="btn-loop">Loop</button>
+          <input type="range" id="program-scrub" min="0" max="100" value="0">
+        </div>
+        <div class="program-info">
+          <span id="prog-timecode">00:00:00:00</span>
+          <span id="prog-duration">00:00:00:00</span>
+          <span id="prog-zoom">100%</span>
+        </div>
+      </div>
     </div>
-  </aside>
+
+    <!-- Timeline -->
+    <div class="panel" id="panel-timeline">
+      <div class="panel-header">
+        <span class="panel-title">Timeline: Sequence 01</span>
+        <div class="timeline-controls">
+          <span class="tl-label">Zoom</span>
+          <input id="timeline-zoom" type="range" min="20" max="500" value="100">
+          <span class="tl-label" id="zoom-val">100%</span>
+          <button class="icon-btn" onclick="timeline.addVideoTrack()">+V</button>
+          <button class="icon-btn" onclick="timeline.addAudioTrack()">+A</button>
+        </div>
+      </div>
+      <div class="timeline-wrap">
+        <!-- Tools -->
+        <div id="timeline-tools">
+          <div class="tool-group">
+            <button class="tool selected" id="tool-selection" onclick="timeline.setTool('selection')" title="Selection Tool (V)">V</button>
+            <button class="tool" id="tool-track-select" onclick="timeline.setTool('trackselect')" title="Track Select Tool (A)">A</button>
+            <button class="tool" id="tool-ripple" onclick="timeline.setTool('ripple')" title="Ripple Edit Tool (B)">B</button>
+            <button class="tool" id="tool-razor" onclick="timeline.setTool('razor')" title="Razor Tool (C)">C</button>
+            <button class="tool" id="tool-pen" onclick="timeline.setTool('pen')" title="Pen Tool (P)">P</button>
+            <button class="tool" id="tool-hand" onclick="timeline.setTool('hand')" title="Hand Tool (H)">H</button>
+            <button class="tool" id="tool-zoom" onclick="timeline.setTool('zoom')" title="Zoom Tool (Z)">Z</button>
+            <button class="tool" id="tool-type" onclick="timeline.setTool('type')" title="Type Tool (T)">T</button>
+          </div>
+          <div class="tool-divider"></div>
+          <div class="tool-group">
+            <button class="tool-btn" onclick="timeline.snapToggle()" id="btn-snap" title="Snap (S)">&#x1F501;</button>
+            <button class="tool-btn" onclick="timeline.linkToggle()" id="btn-link" title="Linked Selection">&#x1F517;</button>
+          </div>
+        </div>
+
+        <!-- Timeline Canvas Area -->
+        <div id="timeline-canvas-wrap">
+          <div id="track-header-wrap">
+            <div id="track-headers"></div>
+          </div>
+          <div id="time-ruler"></div>
+          <div id="timeline-scroll" class="timeline-scroll">
+            <canvas id="timeline-canvas"></canvas>
+            <div id="timeline-playhead"></div>
+            <div id="timeline-markers"></div>
+          </div>
+        </div>
+        <div id="timeline-bottom">
+          <div id="tl-status">Select a clip to edit properties</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Effects + Properties + Lumetri -->
+  <div id="col-right">
+    <!-- Effects Panel -->
+    <div class="panel" id="panel-effects">
+      <div class="panel-header">
+        <span class="panel-title">Effects</span>
+        <input type="text" class="panel-search" placeholder="Search effects…">
+      </div>
+      <div class="panel-body" id="effects-list">
+        <div class="effect-category">Video Effects</div>
+        <div class="effect-item" onclick="effects.apply('blur')">Gaussian Blur</div>
+        <div class="effect-item" onclick="effects.apply('brightness')">Brightness &amp; Contrast</div>
+        <div class="effect-item" onclick="effects.apply('invert')">Invert</div>
+        <div class="effect-item" onclick="effects.apply('sepia')">Sepia</div>
+        <div class="effect-item" onclick="effects.apply('grayscale')">Grayscale</div>
+        <div class="effect-category">Transitions</div>
+        <div class="effect-item" onclick="effects.applyTransition('dissolve')">Cross Dissolve</div>
+        <div class="effect-item" onclick="effects.applyTransition('dip')">Dip to Black</div>
+        <div class="effect-category">Audio Effects</div>
+        <div class="effect-item" onclick="effects.applyAudio('gain')">Gain</div>
+        <div class="effect-item" onclick="effects.applyAudio('eq')">EQ</div>
+      </div>
+    </div>
+
+    <!-- Essential Graphics / Properties -->
+    <div class="panel" id="panel-properties">
+      <div class="panel-header">
+        <span class="panel-title">Essential Graphics</span>
+      </div>
+      <div class="panel-body" id="properties-body">
+        <div class="inspector-section hidden" id="props-none">
+          <p>Select a clip in the Timeline to edit its properties.</p>
+        </div>
+        <div class="inspector-section hidden" id="props-clip">
+          <div class="field-row"><label>Clip</label><input type="text" id="prop-name" readonly></div>
+          <div class="field-row"><label>Duration</label><input type="number" id="prop-duration" step="0.1"></div>
+          <div class="field-row"><label>Position (x, y)</label><div class="two-inputs"><input id="prop-x" step="1"><input id="prop-y" step="1"></div></div>
+          <div class="field-row"><label>Scale (%)</label><input id="prop-scale" type="range" min="10" max="300" value="100"></div>
+          <div class="field-row"><label>Rotation (º)</label><input id="prop-rotation" type="range" min="-180" max="180" value="0"></div>
+          <div class="field-row"><label>Opacity (%)</label><input id="prop-opacity" type="range" min="0" max="100" value="100"></div>
+          <div class="field-row"><label>Volume (%)</label><input id="prop-volume" type="range" min="0" max="200" value="100"></div>
+          <div class="field-row"><label>Text Overlay</label><input id="prop-text" placeholder="Type title…"></div>
+          <div class="field-row"><label>Text Color</label><input type="color" id="prop-text-color" value="#ffffff"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lumetri Color -->
+    <div class="panel" id="panel-lumetri">
+      <div class="panel-header">
+        <span class="panel-title">Lumetri Color</span>
+      </div>
+      <div class="panel-body" id="lumetri-body">
+        <div class="field-row"><label>Exposure</label><input id="lum-exposure" type="range" min="-2" max="2" step="0.1" value="0"></div>
+        <div class="field-row"><label>Contrast</label><input id="lum-contrast" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Highlights</label><input id="lum-highlights" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Shadows</label><input id="lum-shadows" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Whites</label><input id="lum-whites" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Blacks</label><input id="lum-blacks" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Saturation</label><input id="lum-saturation" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Temperature</label><input id="lum-temp" type="range" min="-100" max="100" value="0"></div>
+        <div class="field-row"><label>Tint</label><input id="lum-tint" type="range" min="-100" max="100" value="0"></div>
+        <button class="btn-primary" onclick="lumetri.reset()">Reset</button>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <!-- ============ EXPORT DIALOG ============ -->
 <dialog id="export-dialog">
   <div class="dialog-header">
-    <h3>Export</h3>
-    <button class="close-btn" onclick="export.close()">&times;</button>
+    <h3>Export Media</h3>
+    <button class="close-btn" onclick="exportMod.close()">&times;</button>
   </div>
   <div class="dialog-body">
-    <div class="field-row">
-      <label>Preset</label>
-      <select id="export-preset">
-        <option value="720p">720p MP4 (recommended for Celeron)</option>
-        <option value="1080p">1080p MP4</option>
-      </select>
-    </div>
-    <div class="field-row">
-      <label>Filename</label>
-      <input type="text" id="export-name" value="highlight-reel.mp4">
-    </div>
-    <div class="field-row">
-      <label>Range</label>
-      <select id="export-range">
-        <option value="all">Entire timeline</option>
-        <option value="workarea">Work area only</option>
-      </select>
-    </div>
+    <div class="field-row"><label>Format</label><select id="export-format"><option value="H.264">H.264 (MP4)</option><option value="WebM">WebM</option></select></div>
+    <div class="field-row"><label>Preset</label><select id="export-preset"><option value="720p">720p (match source)</option><option value="1080p">1080p</option><option value="4k">4K</option></select></div>
+    <div class="field-row"><label>Filename</label><input type="text" id="export-name" value="export.mp4"></div>
+    <div class="field-row"><label>Range</label><select id="export-range"><option value="sequence">Entire Sequence</option><option value="inout">In to Out</option><option value="workarea">Work Area</option></select></div>
+    <div class="field-row"><label>Video Codec</label><select id="export-vcodec"><option value="h264">H.264</option><option value="vp9">VP9</option></select></div>
+    <div class="field-row"><label>Audio</label><select id="export-acodec"><option value="aac">AAC</option><option value="opus">Opus</option></select></div>
   </div>
   <div class="dialog-footer">
-    <button class="btn-secondary" onclick="export.close()">Cancel</button>
-    <button class="btn-primary" id="btn-export-start">Start Export</button>
+    <button class="btn-secondary" onclick="exportMod.close()">Cancel</button>
+    <button class="btn-primary" id="btn-export-start">Export</button>
   </div>
   <div id="export-progress" class="hidden">
     <div class="progress-label">Rendering… <span id="export-pct">0</span>%</div>
@@ -183,55 +297,49 @@
 
 <!-- ============ ABOUT DIALOG ============ -->
 <dialog id="about-dialog">
-  <div class="dialog-header">
-    <h3>About Temu Premiere</h3>
-    <button class="close-btn" onclick="app.closeAbout()">&times;</button>
-  </div>
+  <div class="dialog-header"><h3>About Temu Premiere</h3><button class="close-btn" onclick="app.closeAbout()">&times;</button></div>
   <div class="dialog-body">
     <p><strong>Temu Premiere</strong> v<span id="about-version">1.0.0</span></p>
-    <p>Lightweight video editor built for low-end hardware (2 GB RAM, Intel Celeron).</p>
-    <p>Core loop: import clips &#8594; trim &amp; cut &#8594; arrange on timeline &#8594; add titles/music &#8594; export.</p>
+    <p>Professional video editor rebuilt for low-end hardware (2 GB RAM, Intel Celeron).</p>
+    <p>Source Monitor &#8594; Program Monitor &#8594; Timeline &#8594; Export — the Premiere workflow.</p>
     <p><em>It rebuilds what an app does, never what it owns.</em></p>
   </div>
-  <div class="dialog-footer">
-    <button class="btn-primary" onclick="app.closeAbout()">OK</button>
-  </div>
+  <div class="dialog-footer"><button class="btn-primary" onclick="app.closeAbout()">OK</button></div>
 </dialog>
 
 <!-- ============ SHORTCUTS DIALOG ============ -->
 <dialog id="shortcuts-dialog">
-  <div class="dialog-header">
-    <h3>Keyboard Shortcuts</h3>
-    <button class="close-btn" onclick="app.closeShortcuts()">&times;</button>
-  </div>
+  <div class="dialog-header"><h3>Keyboard Shortcuts</h3><button class="close-btn" onclick="app.closeShortcuts()">&times;</button></div>
   <div class="dialog-body">
     <table>
       <tr><td>Space</td><td>Play / Pause</td></tr>
-      <tr><td>Ctrl + I</td><td>Import media</td></tr>
-      <tr><td>Ctrl + S</td><td>Save project</td></tr>
-      <tr><td>Ctrl + E</td><td>Export</td></tr>
-      <tr><td>S</td><td>Split clip at playhead</td></tr>
-      <tr><td>Delete</td><td>Delete selected clip</td></tr>
+      <tr><td>V</td><td>Selection Tool</td></tr>
+      <tr><td>C</td><td>Razor Tool</td></tr>
+      <tr><td>I</td><td>Set In Point</td></tr>
+      <tr><td>O</td><td>Set Out Point</td></tr>
+      <tr><td>,</td><td>Insert Clip</td></tr>
+      <tr><td>.</td><td>Overwrite Clip</td></tr>
+      <tr><td>S</td><td>Split at Playhead</td></tr>
+      <tr><td>Delete</td><td>Delete Selected</td></tr>
       <tr><td>Ctrl + Z</td><td>Undo</td></tr>
-      <tr><td>Ctrl + Shift + Z</td><td>Redo</td></tr>
+      <tr><td>Ctrl + S</td><td>Save Project</td></tr>
+      <tr><td>Ctrl + E</td><td>Export</td></tr>
     </table>
   </div>
-  <div class="dialog-footer">
-    <button class="btn-primary" onclick="app.closeShortcuts()">OK</button>
-  </div>
+  <div class="dialog-footer"><button class="btn-primary" onclick="app.closeShortcuts()">OK</button></div>
 </dialog>
 
-<script src="js/main.js"></script>
-<script src="js/media.js"></script>
-<script src="js/timeline.js"></script>
+<script src="js/state.js"></script>
+<script src="js/project.js"></script>
+<script src="js/sourceMonitor.js"></script>
 <script src="js/preview.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/lumetri.js"></script>
 <script src="js/export.js"></script>
 <script src="js/app.js"></script>
 <script>
-// Boot
-window.addEventListener('DOMContentLoaded', () => {
-  window.app.init();
-});
+window.addEventListener('DOMContentLoaded', () => app.init());
 </script>
 </body>
 </html>

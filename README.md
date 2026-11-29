@@ -1,37 +1,53 @@
 # Temu Premiere
 
-Lightweight, browser-based video editor built for low-end hardware — **2 GB RAM, Intel Celeron**. Import clips, trim & cut, arrange on a timeline, add titles/score overlays and music, export a highlight reel. No install required (run in any browser) or grab a desktop installer from Releases.
+Professional-style video editor rebuilt for low-end hardware — **2 GB RAM, Intel Celeron**.
+Built with the [Replica skill pack](https://github.com/Jakeschincariol/replica-skill).
 
-## Core loop
-Import → trim/cut → timeline → text & music → export
+## Premiere-style interface
+- **Source Monitor** — load clips, set In/Out points (I / O), play shuttle
+- **Program Monitor** — playback preview with transport controls
+- **Multi-track Timeline** — multiple video/audio tracks, Selection tool (V), Razor tool (C), drag to move, split at playhead (S)
+- **Essential Graphics** — text overlays, position, scale, rotation, opacity
+- **Lumetri Color** — exposure, contrast, highlights/shadows, saturation, temperature
+- **Effects panel** — video/audio effects and transitions
+- **Export** — H.264 / VP9, 720p / 1080p / 4K, In-to-Out or full sequence
 
-## Designed for
-High-school basketball highlight reels on an ancient HP Stream. Everything renders client-side; no GPU, no server transcoding, no cloud storage. 720p export by default.
+## One-file Linux installer (download & run)
 
-## Install
-- **Web**: open `src/index.html` in any modern browser (Chrome, Firefox, Edge).
-- **Desktop**: download the installer from [Releases](https://github.com/jmkoller21-blip/temu-abobe-premire/releases):
-  - Linux: `.AppImage` or `.deb`
-  - Windows: `.exe` (NSIS installer)
+Get the single self-contained installer from the repo root:
 
-## Build from source
-Requires Node 20+.
 ```bash
-npm ci            # install electron + electron-builder
-npm start         # run as desktop app
-npm run web       # serve src/ on http://localhost:8080
-npm run dist      # build Linux + Windows installers
+wget https://github.com/jmkoller21-blip/temu-abobe-premire/raw/master/install-temu-premiere.sh
+chmod +x install-temu-premiere.sh
+./install-temu-premiere.sh
 ```
+
+It installs to `~/.local/share/temu-premiere`, creates `~/.local/bin/temu-premiere`, adds an app-menu entry, and launches your default browser. Nothing else to install.
+
+## Run from source (any browser)
+
+```bash
+python3 -m http.server 8080 --directory src
+# open http://localhost:8080/index.html
+```
+
+No build step, no Node, no GPU required.
+
+## Desktop installers (via GitHub Actions)
+
+The release workflow builds:
+- Linux: `.AppImage` + `.deb`
+- Windows: NSIS `.exe`
+
+Available on the [Releases](https://github.com/jmkoller21-blip/temu-abobe-premire/releases) page.
 
 ## Project layout
 ```
 src/          # editor web app (HTML/CSS/JS, no build step)
-electron/     # Electron main + preload (desktop wrapper)
-release/      # built installers (gitignored)
+install-temu-premiere.sh   # one-file self-contained Linux installer
+electron/     # Electron wrapper (desktop app)
+.github/      # release build workflow
 replica/      # Replica skill recon map + feature matrix
 ```
-
-## Out of scope
-Full Adobe Premiere Pro (GPU acceleration, multicam, Lumetri color, Creative Cloud sync, stock media) — needs hardware this HP Stream doesn't have. Clean-room rebuild of the core editing loop only.
 
 MIT License.
