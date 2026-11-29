@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Temu Premiere — Lightweight Video Editor</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ============ MENU BAR ============ -->
+<menubar id="app-menu">
+  <menu label="File">
+    <menuitem label="New Project" onclick="app.newProject()"></menuitem>
+    <menuitem label="Open Project" onclick="app.openProject()"></menuitem>
+    <menuitem label="Save Project" onclick="app.saveProject()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Import Media…" onclick="media.import()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Export…" onclick="export.open()"></menuitem>
+    <menuitem label="Exit" onclick="app.quit()"></menuitem>
+  </menu>
+  <menu label="Edit">
+    <menuitem label="Undo" onclick="app.undo()"></menuitem>
+    <menuitem label="Redo" onclick="app.redo()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Cut" onclick="timeline.cut()"></menuitem>
+    <menuitem label="Split at Playhead" onclick="timeline.splitAtPlayhead()"></menuitem>
+    <menuitem label="Delete" onclick="timeline.deleteSelected()"></menuitem>
+  </menu>
+  <menu label="View">
+    <menuitem label="Zoom In" onclick="timeline.zoomIn()"></menuitem>
+    <menuitem label="Zoom Out" onclick="timeline.zoomOut()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="Fit to Window" onclick="preview.fit()"></menuitem>
+  </menu>
+  <menu label="Help">
+    <menuitem label="Keyboard Shortcuts" onclick="app.showShortcuts()"></menuitem>
+    <menuitem separator="true"></menuitem>
+    <menuitem label="About" onclick="app.showAbout()"></menuitem>
+  </menu>
+</menubar>
+
+<div id="app-shell">
+  <!-- ============ LEFT: MEDIA LIBRARY ============ -->
+  <aside id="media-panel">
+    <div class="panel-header">
+      <span>Media Library</span>
+      <button id="btn-import" class="icon-btn" title="Import media (Ctrl+I)">&#x1F4CE;</button>
+    </div>
+    <div id="media-list" class="media-list"></div>
+    <div id="media-empty" class="empty">No media imported yet.</div>
+  </aside>
+
+  <!-- ============ CENTER: TIMELINE + PREVIEW ============ -->
+  <div id="center-wrap">
+    <div id="preview-panel">
+      <div class="panel-header">
+        <span>Preview</span>
+        <div class="preview-controls">
+          <button id="btn-play" class="ctrl-btn" title="Play / Space">&#9654;</button>
+          <button id="btn-stop" class="ctrl-btn" title="Stop">&#9209;</button>
+        </div>
+      </div>
+      <div id="preview-wrap">
+        <video id="preview-video" preload="metadata" playsinline></video>
+        <canvas id="preview-canvas"></canvas>
+        <div id="preview-overlay">
+          <div id="timecode">00:00:00:00</div>
+          <div id="playhead-line"></div>
+        </div>
+      </div>
+      <div id="preview-bottom">
+        <input id="preview-scrub" type="range" min="0" max="100" value="0">
+        <div id="preview-time"><span id="cur-time">0:00</span> / <span id="dur-time">0:00</span></div>
+      </div>
+    </div>
+
+    <div id="timeline-panel">
+      <div class="panel-header">
+        <span>Timeline</span>
+        <div class="timeline-zoom">
+          <span>Zoom</span>
+          <input id="zoom-slider" type="range" min="20" max="400" value="100">
+        </div>
+      </div>
+      <div id="timeline-wrap">
+        <div id="track-header">
+          <div class="track-row" id="track-video">
+            <div class="track-label">V1</div>
+          </div>
+          <div class="track-row" id="track-audio">
+            <div class="track-label">A1</div>
+          </div>
+        </div>
+        <div id="timeline-canvas-wrap">
+          <canvas id="timeline-canvas"></canvas>
+          <div id="timeline-playhead"></div>
+        </div>
+        <div id="timeline-scroll" class="timeline-scroll"></div>
+      </div>
+      <div id="timeline-bottom">
+        <div id="tl-info">Select a clip to edit</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RIGHT: INSPECTOR ============ -->
+  <aside id="inspector-panel">
+    <div class="panel-header">
+      <span>Inspector</span>
+    </div>
+    <div id="inspector-content">
+      <div class="inspector-section" id="inspector-none">
+        <p>Select a clip or the timeline to edit properties.</p>
+      </div>
+      <div class="inspector-section hidden" id="inspector-clip">
+        <div class="field-row">
+          <label>Clip name</label>
+          <input type="text" id="prop-clip-name">
+        </div>
+        <div class="field-row">
+          <label>Start (s)</label>
+          <input type="number" id="prop-clip-start" step="0.1">
+        </div>
+        <div class="field-row">
+          <label>Duration (s)</label>
+          <input type="number" id="prop-clip-dur" step="0.1">
+        </div>
+        <div class="field-row">
+          <label>Volume</label>
+          <input type="range" id="prop-clip-vol" min="0" max="200" step="10" value="100">
+        </div>
+        <div class="field-row">
+          <label>Text overlay</label>
+          <input type="text" id="prop-clip-text" placeholder="e.g. Game 1 — #24">
+        </div>
+        <div class="field-row">
+          <label>Text color</label>
+          <input type="color" id="prop-clip-text-color" value="#ffffff">
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- ============ EXPORT DIALOG ============ -->
+<dialog id="export-dialog">
+  <div class="dialog-header">
+    <h3>Export</h3>
+    <button class="close-btn" onclick="export.close()">&times;</button>
+  </div>
+  <div class="dialog-body">
+    <div class="field-row">
+      <label>Preset</label>
+      <select id="export-preset">
+        <option value="720p">720p MP4 (recommended for Celeron)</option>
+        <option value="1080p">1080p MP4</option>
+      </select>
+    </div>
+    <div class="field-row">
+      <label>Filename</label>
+      <input type="text" id="export-name" value="highlight-reel.mp4">
+    </div>
+    <div class="field-row">
+      <label>Range</label>
+      <select id="export-range">
+        <option value="all">Entire timeline</option>
+        <option value="workarea">Work area only</option>
+      </select>
+    </div>
+  </div>
+  <div class="dialog-footer">
+    <button class="btn-secondary" onclick="export.close()">Cancel</button>
+    <button class="btn-primary" id="btn-export-start">Start Export</button>
+  </div>
+  <div id="export-progress" class="hidden">
+    <div class="progress-label">Rendering… <span id="export-pct">0</span>%</div>
+    <div class="progress-bar"><div id="export-bar"></div></div>
+  </div>
+</dialog>
+
+<!-- ============ ABOUT DIALOG ============ -->
+<dialog id="about-dialog">
+  <div class="dialog-header">
+    <h3>About Temu Premiere</h3>
+    <button class="close-btn" onclick="app.closeAbout()">&times;</button>
+  </div>
+  <div class="dialog-body">
+    <p><strong>Temu Premiere</strong> v<span id="about-version">1.0.0</span></p>
+    <p>Lightweight video editor built for low-end hardware (2 GB RAM, Intel Celeron).</p>
+    <p>Core loop: import clips &#8594; trim &amp; cut &#8594; arrange on timeline &#8594; add titles/music &#8594; export.</p>
+    <p><em>It rebuilds what an app does, never what it owns.</em></p>
+  </div>
+  <div class="dialog-footer">
+    <button class="btn-primary" onclick="app.closeAbout()">OK</button>
+  </div>
+</dialog>
+
+<!-- ============ SHORTCUTS DIALOG ============ -->
+<dialog id="shortcuts-dialog">
+  <div class="dialog-header">
+    <h3>Keyboard Shortcuts</h3>
+    <button class="close-btn" onclick="app.closeShortcuts()">&times;</button>
+  </div>
+  <div class="dialog-body">
+    <table>
+      <tr><td>Space</td><td>Play / Pause</td></tr>
+      <tr><td>Ctrl + I</td><td>Import media</td></tr>
+      <tr><td>Ctrl + S</td><td>Save project</td></tr>
+      <tr><td>Ctrl + E</td><td>Export</td></tr>
+      <tr><td>S</td><td>Split clip at playhead</td></tr>
+      <tr><td>Delete</td><td>Delete selected clip</td></tr>
+      <tr><td>Ctrl + Z</td><td>Undo</td></tr>
+      <tr><td>Ctrl + Shift + Z</td><td>Redo</td></tr>
+    </table>
+  </div>
+  <div class="dialog-footer">
+    <button class="btn-primary" onclick="app.closeShortcuts()">OK</button>
+  </div>
+</dialog>
+
+<script src="js/main.js"></script>
+<script src="js/media.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+<script>
+// Boot
+window.addEventListener('DOMContentLoaded', () => {
+  window.app.init();
+});
+</script>
+</body>
+</html>

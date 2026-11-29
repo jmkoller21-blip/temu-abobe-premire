@@ -1,0 +1,51 @@
+{
+  "name": "temu-premiere",
+  "version": "1.0.0",
+  "description": "Lightweight browser-based video editor for low-end hardware (2GB RAM, Celeron). Cut clips, add titles and music, export highlight reels.",
+  "main": "electron/main.js",
+  "homepage": "https://github.com/jmkoller21-blip/temu-abobe-premire",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jmkoller21-blip/temu-abobe-premire.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "web": "python3 -m http.server 8080 --directory src",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "keywords": ["video-editor", "low-end", "captions", "highlight-reel"],
+  "author": "jaden",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^28.2.0",
+    "electron-builder": "^24.9.1"
+  },
+  "build": {
+    "appId": "com.temu.premiere",
+    "productName": "Temu Premiere",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": ["nsis"],
+      "icon": "src/assets/icon-512.png"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "src/assets/icon-512.png",
+      "category": "AudioVideo",
+      "synopsis": "Lightweight video editor for low-end hardware"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Temu Premiere",
+  "short_name": "Temu Premiere",
+  "description": "Lightweight video editor for low-end hardware. Cut clips, add titles and music, export highlight reels.",
+  "version": "1.0.0",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1a1a1a",
+  "theme_color": "#1a1a1a",
+  "orientation": "landscape",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "categories": ["video", "editor", "production"],
+  "launch_handler": {
+    "client_mode": ["focus-existing", "navigate-new", "auto"]
+  }
+}
