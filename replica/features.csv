@@ -1,0 +1,23 @@
+feature,area,priority,original,clone,notes
+Start a new project (name, resolution, fps),onboarding,must,yes,no,,
+Import video files (drag/drop or picker),import,must,yes,no,,
+See thumbnails of imported clips,import,must,yes,no,,
+Timeline with multiple tracks,editing,must,yes,no,,
+Trim clip in/out points,editing,must,yes,no,,
+Cut/split a clip on the timeline,editing,must,yes,no,,
+Reorder clips on the timeline,editing,must,yes,no,,
+Play/pause and scrub preview,editing,must,yes,no,,
+Add text overlay (score, player name),overlays,must,yes,no,,
+Add background music/audio,audio,must,yes,no,,
+Export to MP4 (720p),export,must,yes,no,,
+Export to MP4 (1080p),export,should,yes,no,May be slow on HP Stream; offer 720p default
+Fade in/out on audio,audio,should,yes,no,,
+Move/position text overlay,overlays,should,yes,no,,
+Undo last action,editing,should,yes,no,,
+Color filters (basic),effects,could,yes,no,Keep minimal for low-RAM hardware
+Transitions between clips,effects,could,yes,no,Simple cuts only by default
+Multi-camera angles,editing,could,no,no,HP Stream can't handle it
+GPU-accelerated playback,performance,skip,yes,no,Not available on integrated graphics
+Server-side cloud storage,storage,skip,yes,no,Client-side only; user keeps files locally
+Adobe account / Creative Cloud sync,account,skip,yes,no,Not part of what we can rebuild
+Stock music library,assets,skip,yes,no,User supplies their own music; licensed content
