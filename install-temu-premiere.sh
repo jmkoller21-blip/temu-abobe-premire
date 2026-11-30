@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
-#  Version: 1.1.0
+#  Version: 1.1.1
 #  Download this file, run:  chmod +x install-temu-premiere.sh
 #  ./install-temu-premiere.sh
 #  Nothing else needed — works on 2GB RAM / Intel Celeron.
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 APP_NAME="temu-premiere"
-APP_VERSION="1.1.0"
+APP_VERSION="1.1.1"
 APP_DIR="$HOME/.local/share/$APP_NAME"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
@@ -874,7 +874,7 @@ window.addEventListener('DOMContentLoaded', () => { app.init(); app.showWelcome(
 EMBED_INDEX_HTML
 
 cat > "$APP_DIR/js/app.js" << 'EMBED_JS_APP_JS'
-/* ============ app.js — coordinator ============ */
+/* ============ app.js — coordinator (multi-window / detached panels) ============ */
 const app = {
   init() {
     state.init();
@@ -882,20 +882,162 @@ const app = {
     sourceMonitor.init();
     preview.init();
     timeline.init();
-    effects.init? effects.init() : null;
+    effects.init ? effects.init() : null;
     lumetri.init();
     exportMod.init();
 
+    // Detect detached panel mode (separate Electron window)
+    const params = new URLSearchParams(window.location.search);
+    const detached = params.get('detached');
+    if (detached && window.electronAPI) {
+      this.isDetached = true;
+      this.detachedPanelId = detached;
+      this.initDetachedMode(detached);
+      return;
+    }
+    this.isDetached = false;
+
     // menu: import
     document.getElementById('btn-overwrite')?.addEventListener('click', () => sourceMonitor.overwriteIntoTimeline());
+
     // workspace switching
     window.electronAPI?.getVersion?.().then(v => {
       document.getElementById('about-version').textContent = v || state.version;
     });
     this.updateAll();
+
+    // Listen for state broadcasts (only detached panels receive state from main)
+    if (window.electronAPI && this.isDetached) {
+      window.electronAPI.panel.onState((stateJson) => {
+        try {
+          const incoming = JSON.parse(stateJson);
+          this.applyRemoteState(incoming);
+          this.renderDetachedPanel(this.detachedPanelId);
+        } catch (e) {}
+      });
+
+      // Relayed actions from other windows (e.g. another detached panel moved the playhead)
+      window.electronAPI.panel.sendAction; // ensure channel exists
+    }
+
+    // Main window: handle detached panel windows being closed (reattach panel inline)
+    if (window.electronAPI && !this.isDetached) {
+      window.electronAPI.panel.on('panel:window-closed', (panelId) => {
+        if (this.floatState[panelId]) {
+          this.floatState[panelId] = false;
+          const el = document.getElementById(panelId);
+          if (el) el.style.display = '';
+          this.updateAll();
+        }
+      });
+    }
   },
 
+  /* ---- Detached panel mode (separate window) ---- */
+  initDetachedMode(panelId) {
+    // Hide everything except the target panel
+    document.body.style.margin = '0';
+    document.body.style.background = '#0a0a0a';
+    document.body.style.overflow = 'hidden';
+
+    document.querySelectorAll('#workspace > .panel').forEach(p => {
+      if (p.id !== panelId) p.style.display = 'none';
+    });
+
+    // Also hide the top menubar in detached windows (keep it simple)
+    const menubar = document.getElementById('main-menu');
+    if (menubar) menubar.style.display = 'none';
+
+    // Initial render of this panel
+    this.renderDetachedPanel(panelId);
+
+    // Re-render whenever state arrives from main
+    window.electronAPI.panel.onState((stateJson) => {
+      try {
+        const incoming = JSON.parse(stateJson);
+        this.applyRemoteState(incoming);
+        this.renderDetachedPanel(panelId);
+      } catch (e) {}
+    });
+
+    // Relay local interactions back to the main window (and other detached panels)
+    const origPreviewSeek = preview.seek.bind(preview);
+    preview.seek = (t) => {
+      origPreviewSeek(t);
+      window.electronAPI.panel.sendAction('playhead:changed', t);
+    };
+    const origSourceSeek = sourceMonitor.seek.bind(sourceMonitor);
+    sourceMonitor.seek = (t) => {
+      origSourceSeek(t);
+      window.electronAPI.panel.sendAction('playhead:changed', t);
+    };
+    const origPreviewToggle = preview.togglePlay.bind(preview);
+    preview.togglePlay = () => {
+      origPreviewToggle();
+      window.electronAPI.panel.sendAction('playhead:changed', state.playheadSec);
+    };
+
+    // Listen for playhead changes from other windows (main or other detached panels)
+    window.electronAPI.panel.on('playhead:changed', (t) => {
+      if (this.detachedPanelId === 'panel-program' || this.detachedPanelId === 'panel-source') {
+        preview.seek(t);
+      }
+    });
+  },
+
+  renderDetachedPanel(panelId) {
+    switch (panelId) {
+      case 'panel-project': project.render(); break;
+      case 'panel-source': sourceMonitor.render(); break;
+      case 'panel-program': preview.render(); break;
+      case 'panel-timeline': timeline.render(); break;
+      case 'panel-effects': effects.render ? effects.render() : null; break;
+      case 'panel-properties': this.updateInspector(); break;
+      case 'panel-lumetri': break; // sliders self-update via events
+      default: break;
+    }
+    this.updateUI();
+  },
+
+  /* ---- State sync for detached windows ---- */
+  syncState() {
+    if (!window.electronAPI || this.isDetached) return;
+    window.electronAPI.panel.sendAction('state:broadcast', JSON.stringify(state.serialize()));
+  },
+
+  applyRemoteState(incoming) {
+    state.deserialize(incoming);
+  },
+
+  /* ---- Toggle float: detach to separate Electron window ---- */
+  floatState: {},
+  toggleFloat(panelId) {
+    const el = document.getElementById(panelId);
+    if (!el) return;
+    const isFloating = this.floatState[panelId];
+
+    if (!isFloating) {
+      // Detach to separate Electron window
+      this.floatState[panelId] = true;
+      el.style.display = 'none';
+      if (window.electronAPI) {
+        window.electronAPI.panel.create(panelId);
+      }
+      this.updateAll();
+    } else {
+      // Reattach to main window
+      this.floatState[panelId] = false;
+      el.style.display = '';
+      if (window.electronAPI) {
+        window.electronAPI.panel.close(panelId);
+      }
+      this.updateAll();
+    }
+  },
+
+  /* ---- Existing methods (unchanged behavior) ---- */
   onKey(e) {
+    if (this.isDetached) return; // detached panels ignore global hotkeys
     if (e.ctrlKey || e.metaKey) {
       switch (e.key.toLowerCase()) {
         case 'i': e.preventDefault(); project.import(); break;
@@ -955,70 +1097,8 @@ const app = {
   showShortcuts() { document.getElementById('shortcuts-dialog').showModal(); },
   closeShortcuts() { document.getElementById('shortcuts-dialog').close(); },
 
-  showWelcome() {
-    if (localStorage.getItem('temuWelcomeShown') === '1') return;
-    const d = document.getElementById('welcome-dialog');
-    if (d) d.showModal();
-  },
-  closeWelcome() {
-    localStorage.setItem('temuWelcomeShown', '1');
-    const d = document.getElementById('welcome-dialog');
-    if (d) d.close();
-  },
-
-  /* Float / detach a panel so it can be moved to a separate screen */
-  floatState: {},
-  toggleFloat(panelId) {
-    const el = document.getElementById(panelId);
-    if (!el) return;
-    const isFloating = this.floatState[panelId];
-    this.floatState[panelId] = !isFloating;
-    if (!isFloating) {
-      el.classList.add('floating');
-      el.style.position = 'fixed';
-      el.style.left = '100px';
-      el.style.top = '100px';
-      el.style.zIndex = '1000';
-      el.style.width = el.offsetWidth + 'px';
-      el.style.height = el.offsetHeight + 'px';
-      this.makeDraggable(el);
-    } else {
-      el.classList.remove('floating');
-      el.style.position = '';
-      el.style.left = '';
-      el.style.top = '';
-      el.style.zIndex = '';
-      el.style.width = '';
-      el.style.height = '';
-    }
-    this.updateAll();
-  },
-
-  makeDraggable(el) {
-    if (el._draggable) return;
-    el._draggable = true;
-    const header = el.querySelector('.panel-header');
-    if (!header) return;
-    let startX, startY, startLeft, startTop;
-    header.addEventListener('mousedown', (e) => {
-      if (!el.classList.contains('floating')) return;
-      startX = e.clientX; startY = e.clientY;
-      startLeft = el.offsetLeft; startTop = el.offsetTop;
-      const onMove = (ev) => {
-        el.style.left = (startLeft + ev.clientX - startX) + 'px';
-        el.style.top = (startTop + ev.clientY - startY) + 'px';
-      };
-      const onUp = () => {
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-      };
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-    });
-  },
   setWorkspace(ws) {
     document.querySelectorAll('menuitem[label^="Workspace:"]').forEach(m => m.classList.remove('active'));
-    // simple: hide/show right panels
     const panels = document.querySelectorAll('#col-right .panel');
     panels.forEach(p => p.style.display = 'none');
     if (ws === 'editing') {
@@ -1034,13 +1114,16 @@ const app = {
 
   updateAll() {
     this.updateUI();
-    project.render();
-    sourceMonitor.render();
-    preview.render();
-    timeline.render();
+    if (!this.floatState['panel-project']) project.render();
+    if (!this.floatState['panel-source']) sourceMonitor.render();
+    if (!this.floatState['panel-program']) preview.render();
+    if (!this.floatState['panel-timeline']) timeline.render();
     this.updateInspector();
+    // Broadcast state to detached windows
+    this.syncState();
   },
   updateUI() {
+    if (this.isDetached) return;
     const sp = document.getElementById('btn-source-play');
     const pp = document.getElementById('btn-program-play');
     if (sp) sp.textContent = sourceMonitor.isPlaying() ? '&#x25A0;' : '&#x25B6;';
@@ -1050,6 +1133,7 @@ const app = {
     document.getElementById('btn-loop').classList.toggle('active', state.loop);
   },
   updateInspector() {
+    if (this.isDetached) return;
     const none = document.getElementById('props-none');
     const clip = document.getElementById('props-clip');
     if (!state.selectedClipId) { none.classList.remove('hidden'); clip.classList.add('hidden'); return; }
@@ -1069,8 +1153,8 @@ const app = {
 
     const bind = (id, key) => {
       const el = document.getElementById(id);
-      el.onchange = () => { c[key] = el.value; preview.render(); };
-      el.oninput = () => { c[key] = el.value; preview.render(); };
+      el.onchange = () => { c[key] = el.value; preview.render(); app.syncState(); };
+      el.oninput = () => { c[key] = el.value; preview.render(); app.syncState(); };
     };
     bind('prop-duration','duration');
     bind('prop-x','x');
@@ -1082,7 +1166,21 @@ const app = {
     bind('prop-text','text');
     bind('prop-text-color','textColor');
   },
+
+  showWelcome() {
+    if (this.isDetached) return;
+    if (localStorage.getItem('temuWelcomeShown') === '1') return;
+    const d = document.getElementById('welcome-dialog');
+    if (d) d.showModal();
+  },
+  closeWelcome() {
+    localStorage.setItem('temuWelcomeShown', '1');
+    const d = document.getElementById('welcome-dialog');
+    if (d) d.close();
+  },
 };
+
+window.addEventListener('DOMContentLoaded', () => { app.init(); app.showWelcome(); });
 EMBED_JS_APP_JS
 
 cat > "$APP_DIR/js/effects.js" << 'EMBED_JS_EFFECTS_JS'
@@ -2219,6 +2317,33 @@ const state = {
     }
     return null;
   },
+
+  /* ---- State serialization for detached window sync ---- */
+  serialize() {
+    return {
+      project: this.project,
+      playheadSec: this.playheadSec,
+      selectedClipId: this.selectedClipId,
+      inPoint: this.inPoint,
+      outPoint: this.outPoint,
+      tool: this.tool,
+      snap: this.snap,
+      loop: this.loop,
+      version: this.version,
+    };
+  },
+  deserialize(snapshot) {
+    if (!snapshot) return;
+    if (snapshot.project) this.project = snapshot.project;
+    if (snapshot.playheadSec !== undefined) this.playheadSec = snapshot.playheadSec;
+    if (snapshot.selectedClipId !== undefined) this.selectedClipId = snapshot.selectedClipId;
+    if (snapshot.inPoint !== undefined) this.inPoint = snapshot.inPoint;
+    if (snapshot.outPoint !== undefined) this.outPoint = snapshot.outPoint;
+    if (snapshot.tool !== undefined) this.tool = snapshot.tool;
+    if (snapshot.snap !== undefined) this.snap = snapshot.snap;
+    if (snapshot.loop !== undefined) this.loop = snapshot.loop;
+    if (snapshot.version) this.version = snapshot.version;
+  },
 };
 EMBED_JS_STATE_JS
 
@@ -2697,7 +2822,7 @@ EMBED_MANIFEST_JSON
 # --- launcher (opens index.html in the default browser) ---
 cat > "$BIN_DIR/temu-premiere" << "LAUNCHER_EOF"
 #!/bin/bash
-# Launch Temu Premiere v1.1.0 in the default browser
+# Launch Temu Premiere v1.1.1 in the default browser
 APP_HTML="$HOME/.local/share/temu-premiere/index.html"
 if command -v xdg-open >/dev/null 2>&1; then
     xdg-open "$APP_HTML"
@@ -2718,7 +2843,7 @@ chmod +x "$BIN_DIR/temu-premiere"
 cat > "$DESKTOP_DIR/temu-premiere.desktop" << "DESKTOP_EOF"
 [Desktop Entry]
 Name=Temu Premiere
-Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.1.0
+Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.1.1
 Exec=$HOME/.local/bin/temu-premiere
 Icon=$HOME/.local/share/temu-premiere/assets/icon-512.png
 Terminal=false

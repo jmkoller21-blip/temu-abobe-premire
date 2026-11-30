@@ -1,8 +1,10 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
-const fs = require('fs');
 
-function createWindow() {
+const panelWindows = new Map();
+let mainWindow = null;
+
+function createMainWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -15,39 +17,74 @@ function createWindow() {
     },
     icon: path.join(__dirname, '../src/assets/icon-512.png'),
     show: false,
+    title: 'Temu Premiere',
   });
-
   win.loadFile(path.join(__dirname, '../src/index.html'));
-
-  win.once('ready-to-show', () => {
-    win.show();
-  });
-
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => { if (win === mainWindow) mainWindow = null; });
+  mainWindow = win;
   return win;
 }
 
-let mainWindow = null;
+function createPanelWindow(panelId) {
+  if (panelWindows.has(panelId)) {
+    const existing = panelWindows.get(panelId);
+    if (!existing.isDestroyed()) { existing.focus(); return existing; }
+    panelWindows.delete(panelId);
+  }
+  const win = new BrowserWindow({
+    width: 420,
+    height: 520,
+    minWidth: 300,
+    minHeight: 240,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+    icon: path.join(__dirname, '../src/assets/icon-512.png'),
+    title: 'Temu Premiere — ' + panelId,
+    show: false,
+  });
+  win.loadFile(path.join(__dirname, '../src/index.html'), { query: { detached: panelId } });
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => {
+    panelWindows.delete(panelId);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('panel:window-closed', panelId);
+    }
+  });
+  panelWindows.set(panelId, win);
+  return win;
+}
+
+function closePanelWindow(panelId) {
+  const win = panelWindows.get(panelId);
+  if (win && !win.isDestroyed()) win.close();
+}
+
+function broadcast(channel, ...args) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && win.webContents) {
+      try { win.webContents.send(channel, ...args); } catch (e) {}
+    }
+  }
+}
 
 app.whenReady().then(() => {
-  mainWindow = createWindow();
-
+  createMainWindow();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      mainWindow = createWindow();
-    }
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
+  if (process.platform !== 'darwin') app.quit();
 });
 
-// Expose app version for the About dialog
+ipcMain.handle('panel:create', (_, panelId) => { createPanelWindow(panelId); return { ok: true }; });
+ipcMain.handle('panel:close', (_, panelId) => { closePanelWindow(panelId); return { ok: true }; });
+ipcMain.handle('panel:list', () => Array.from(panelWindows.keys()));
+ipcMain.on('panel:relay', (_, channel, payload) => { broadcast(channel, payload); });
 ipcMain.handle('app:get-version', () => app.getVersion());
-
-// Open external links in default browser
-ipcMain.handle('shell:open', async (_, url) => {
-  await shell.openExternal(url);
-});
+ipcMain.handle('shell:open', async (_, url) => { await shell.openExternal(url); });

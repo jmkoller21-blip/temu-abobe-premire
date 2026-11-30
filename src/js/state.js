@@ -169,4 +169,31 @@ const state = {
     }
     return null;
   },
+
+  /* ---- State serialization for detached window sync ---- */
+  serialize() {
+    return {
+      project: this.project,
+      playheadSec: this.playheadSec,
+      selectedClipId: this.selectedClipId,
+      inPoint: this.inPoint,
+      outPoint: this.outPoint,
+      tool: this.tool,
+      snap: this.snap,
+      loop: this.loop,
+      version: this.version,
+    };
+  },
+  deserialize(snapshot) {
+    if (!snapshot) return;
+    if (snapshot.project) this.project = snapshot.project;
+    if (snapshot.playheadSec !== undefined) this.playheadSec = snapshot.playheadSec;
+    if (snapshot.selectedClipId !== undefined) this.selectedClipId = snapshot.selectedClipId;
+    if (snapshot.inPoint !== undefined) this.inPoint = snapshot.inPoint;
+    if (snapshot.outPoint !== undefined) this.outPoint = snapshot.outPoint;
+    if (snapshot.tool !== undefined) this.tool = snapshot.tool;
+    if (snapshot.snap !== undefined) this.snap = snapshot.snap;
+    if (snapshot.loop !== undefined) this.loop = snapshot.loop;
+    if (snapshot.version) this.version = snapshot.version;
+  },
 };
