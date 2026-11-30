@@ -19,11 +19,17 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Install system dependencies for .deb builds
+        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev
+
       - name: Install dependencies
         run: npm install
 
+      - name: Verify electron-builder binary exists
+        run: ls -la node_modules/.bin/electron-builder
+
       - name: Build Linux installers (AppImage + deb)
-        run: $(npm bin)/electron-builder --linux --publish never
+        run: ./node_modules/.bin/electron-builder --linux --publish never
 
       - name: Get version
         id: version
