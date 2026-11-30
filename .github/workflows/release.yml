@@ -7,28 +7,14 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-linux:
+  upload-installer:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with: { node-version: '20' }
-      - name: Install dependencies
-        run: npm install
-      - name: Install Linux build deps
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends \
-          libgtk-3-dev libnotify-dev libnss3 libxss1 libxtst6 xdg-utils \
-          libatspi2.0-0 libuuid1 wine64
-      - name: Build release (Linux AppImage + deb + Windows NSIS)
-        env: { GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}, CSC_KEY_PASSWORD: "" }
-        run: npm run dist
-      - name: Upload artifacts
-        uses: softprops/action-gh-release@v2
+      - name: Upload installer to release
+        uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: |
-            release/*
-            install-temu-premiere.sh
+          files: install-temu-premiere.sh
           draft: false
           prerelease: false
