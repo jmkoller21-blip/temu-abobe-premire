@@ -576,7 +576,7 @@ const effects = {
 EMBED_JS_EFFECTS_JS
 
 cat > "$APP_DIR/js/export.js" << 'EMBED_JS_EXPORT_JS'
-/* ============ export.js — Export Media ============ */
+/* ============ export.js — Export Media (real frame compositing) ============ */
 const exportMod = {
   dialog: document.getElementById('export-dialog'),
   progress: document.getElementById('export-progress'),
@@ -632,30 +632,55 @@ const exportMod = {
       recorder.start();
       let frame = 0;
       const totalFrames = Math.ceil(duration * fps);
+      const step = 1 / fps;
+      // cache clip video elements
+      const clipVids = {};
+      const getVid = (mediaId) => {
+        if (clipVids[mediaId]) return clipVids[mediaId];
+        const v = document.createElement('video');
+        v.muted = true; v.playsinline = true;
+        const media = project.items.find(m => m.id === mediaId);
+        v.src = media ? media.url : '';
+        clipVids[mediaId] = v;
+        return v;
+      };
       const nextFrame = () => {
-        const t = frame * step();
+        const t = frame * step;
         if (t > duration) { recorder.stop(); return; }
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
-        state.project.clips.forEach(clip => {
-          if (clip.trackKind !== 'video') return;
-          if (t < clip.offset || t >= clip.offset + clip.duration) return;
-          ctx.fillStyle = '#2a4a5f';
-          ctx.fillRect(0, 0, width, height);
+        const clip = state.topVideoClipAt(t);
+        if (clip) {
+          const media = project.items.find(m => m.id === clip.mediaId);
+          const v = getVid(clip.mediaId);
+          const localT = t - clip.offset + clip.start;
+          if (localT >= 0 && media && v.readyState >= 1 && v.videoWidth) {
+            v.currentTime = localT;
+            const cw = v.videoWidth, ch = v.videoHeight;
+            const scale = (clip.scale||100)/100;
+            const drawW = cw*scale, drawH = ch*scale;
+            const dx = width/2 + (clip.x||0) - drawW/2;
+            const dy = height/2 + (clip.y||0) - drawH/2;
+            ctx.globalAlpha = (clip.opacity||100)/100;
+            ctx.drawImage(v, dx, dy, drawW, drawH);
+            ctx.globalAlpha = 1;
+          }
           if (clip.text) {
+            ctx.save();
+            ctx.translate(width/2 + (clip.x||0), height/2 + (clip.y||0));
+            ctx.rotate((clip.rotation||0)*Math.PI/180);
             ctx.font = 'bold 48px sans-serif';
             ctx.fillStyle = clip.textColor || '#ffffff';
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
-            ctx.fillText(clip.text, width/2 + (clip.x||0), height/2 + (clip.y||0));
-            ctx.shadowBlur = 0;
+            ctx.textAlign='center'; ctx.textBaseline='middle';
+            ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
+            ctx.fillText(clip.text, 0, 0);
+            ctx.restore();
           }
-        });
+        }
         const p = Math.round((frame / totalFrames) * 100);
         this.bar.style.width = p + '%'; this.pct.textContent = p + '%';
         frame++;
         requestAnimationFrame(nextFrame);
       };
-      const step = () => 1 / fps;
       nextFrame();
     });
   },
@@ -821,7 +846,7 @@ const media = {
 EMBED_JS_MEDIA_JS
 
 cat > "$APP_DIR/js/preview.js" << 'EMBED_JS_PREVIEW_JS'
-/* ============ preview.js — Program Monitor ============ */
+/* ============ preview.js — Program Monitor with real video compositing ============ */
 const preview = {
   video: document.getElementById('program-video'),
   canvas: document.getElementById('program-canvas'),
@@ -829,7 +854,7 @@ const preview = {
   timecode: document.getElementById('program-timecode'),
   playhead: document.getElementById('program-playhead'),
   scrub: document.getElementById('program-scrub'),
-  raf: null, isPlayingFlag: false,
+  raf: null, isPlayingFlag: false, lastT: -1,
 
   init() {
     this.video.addEventListener('loadedmetadata', () => {
@@ -838,7 +863,7 @@ const preview = {
     });
     this.video.addEventListener('timeupdate', () => {
       this.curTimeText(); this.scrub.value = this.video.currentTime;
-      this.renderPlayhead(); this.drawText();
+      this.renderPlayhead();
     });
     this.video.addEventListener('ended', () => {
       this.isPlayingFlag = false;
@@ -860,17 +885,27 @@ const preview = {
     if (this.video.paused) {
       this.video.play().catch(() => {});
       this.isPlayingFlag = true;
+      this.loopFrame();
     } else {
       this.video.pause(); this.isPlayingFlag = false;
+      cancelAnimationFrame(this.raf);
     }
     app.updateUI();
   },
+  loopFrame() {
+    if (!this.isPlayingFlag) return;
+    state.playheadSec = this.video.currentTime;
+    this.drawFrame(state.playheadSec);
+    this.raf = requestAnimationFrame(() => this.loopFrame());
+  },
   isPlaying() { return this.isPlayingFlag; },
-  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; app.updateUI(); },
+  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; cancelAnimationFrame(this.raf); app.updateUI(); },
   seek(t) {
     t = Math.max(0, Math.min(t, this.video.duration || 0));
     this.video.currentTime = t;
-    this.renderPlayhead(); this.drawText();
+    state.playheadSec = t;
+    this.renderPlayhead();
+    this.drawFrame(t);
   },
   stepBack() { this.seek(this.video.currentTime - 1/state.fps); },
   stepFwd() { this.seek(this.video.currentTime + 1/state.fps); },
@@ -878,6 +913,7 @@ const preview = {
     this.video.playbackRate = dir;
     this.video.play().catch(() => {});
     this.isPlayingFlag = true;
+    this.loopFrame();
     app.updateUI();
     setTimeout(() => { this.video.playbackRate = 1; }, 400);
   },
@@ -893,36 +929,81 @@ const preview = {
   curTimeText() {
     this.timecode.textContent = state.fmt(this.video.currentTime);
   },
-  drawText() {
+
+  /* Real compositing: find topmost video clip at time t, seek its source, draw to canvas */
+  drawFrame(t) {
     const ctx = this.ctx;
-    const w = this.canvas.width = this.video.videoWidth || this.canvas.parentElement.clientWidth;
-    const h = this.canvas.height = this.video.videoHeight || this.canvas.parentElement.clientHeight;
+    const wrap = this.canvas.parentElement;
+    const w = this.canvas.width = wrap.clientWidth || 960;
+    const h = this.canvas.height = wrap.clientHeight || 540;
     ctx.clearRect(0, 0, w, h);
-    const t = state.playheadSec;
-    state.project.clips.forEach(clip => {
-      if (clip.trackKind !== 'video') return;
-      if (t < clip.offset || t >= clip.offset + clip.duration) return;
-      if (!clip.text) return;
-      const localT = t - clip.offset + clip.start;
-      ctx.save();
-      ctx.translate(w/2, h/2);
-      ctx.rotate((clip.rotation || 0) * Math.PI / 180);
-      ctx.scale(clip.scale/100, clip.scale/100);
-      ctx.font = 'bold 40px sans-serif';
-      ctx.fillStyle = clip.textColor || '#ffffff';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
-      ctx.fillText(clip.text, clip.x || 0, clip.y || 0);
-      ctx.restore();
-    });
-    // Lumetri color filter applied via CSS filter on canvas
+
+    const clip = state.topVideoClipAt(t);
+    if (!clip) {
+      ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#444'; ctx.font = '16px sans-serif'; ctx.textAlign='center';
+      ctx.fillText('No clip at playhead', w/2, h/2);
+      this.curTimeText();
+      return;
+    }
+
+    const media = project.items.find(m => m.id === clip.mediaId);
+    if (!media) {
+      ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#622'; ctx.font = '16px sans-serif'; ctx.textAlign='center';
+      ctx.fillText('Media file missing', w/2, h/2);
+      return;
+    }
+
+    // Create a hidden video element for this clip (reuse cache)
+    let clipVid = preview._clipVideos && preview._clipVideos[clip.mediaId];
+    if (!clipVid) {
+      clipVid = document.createElement('video');
+      clipVid.muted = true; clipVid.playsinline = true;
+      if (!preview._clipVideos) preview._clipVideos = {};
+      preview._clipVideos[clip.mediaId] = clipVid;
+    }
+    clipVid.src = media.url;
+
+    const localT = t - clip.offset + clip.start;
+    if (localT >= 0 && localT <= (media.duration || 0)) {
+      clipVid.currentTime = localT;
+    }
+
+    // Draw current frame (may be blank until video seeks - that's OK, next frame draws)
+    if (clipVid.readyState >= 1 && clipVid.videoWidth) {
+      const cw = clipVid.videoWidth, ch = clipVid.videoHeight;
+      const scale = clip.scale / 100;
+      const drawW = cw * scale, drawH = ch * scale;
+      const dx = w/2 + (clip.x||0) - drawW/2;
+      const dy = h/2 + (clip.y||0) - drawH/2;
+      ctx.globalAlpha = (clip.opacity||100)/100;
+      ctx.drawImage(clipVid, dx, dy, drawW, drawH);
+      ctx.globalAlpha = 1;
+
+      // Text overlay
+      if (clip.text) {
+        ctx.save();
+        ctx.translate(w/2 + (clip.x||0), h/2 + (clip.y||0));
+        ctx.rotate((clip.rotation||0) * Math.PI/180);
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillStyle = clip.textColor || '#ffffff';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
+        ctx.fillText(clip.text, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    // Lumetri filter
     const f = lumetri.currentFilter();
-    if (f) this.canvas.style.filter = f;
-    else this.canvas.style.filter = 'none';
+    this.canvas.style.filter = f || 'none';
+
+    this.curTimeText();
   },
-  render() { this.drawText(); },
+
+  render() { this.drawFrame(state.playheadSec); },
   fit() {},
-  renderRange() { /* placeholder */ },
 };
 
 EMBED_JS_PREVIEW_JS
@@ -1007,7 +1088,7 @@ const project = {
         state.selectClip(item.id);
         sourceMonitor.load(item.url);
       };
-      div.ondblclick = () => timeline.addClip(item);
+      div.ondblclick = () => timeline.addClipAt(item, state.playheadSec);
       const dur = state.fmtShort(item.duration);
       const size = this.fmtSize(item.size);
       if (this.viewMode === 'list') {
@@ -1193,16 +1274,15 @@ EMBED_JS_SOURCEMONITOR_JS
 cat > "$APP_DIR/js/state.js" << 'EMBED_JS_STATE_JS'
 /* ============ state.js — core project state ============ */
 const state = {
-  version: '1.0.0',
+  version: '1.1.0',
   project: null,
-  tool: 'selection',        // selection | trackselect | ripple | razor | pen | hand | zoom | type
+  tool: 'selection',
   snap: true,
   linked: true,
   playheadSec: 0,
   fps: 30,
   resolution: '1280x720',
-  zoom: 100,                // percent
-  pxPerSec: 80,             // derived from zoom
+  zoom: 100,
   undoStack: [],
   redoStack: [],
   maxUndo: 50,
@@ -1210,9 +1290,12 @@ const state = {
   outPoint: null,
   selectedClipId: null,
   hoverClipId: null,
-  dragging: null,           // {type, clipId, startX, startSec, offsetX, ...}
+  dragging: null,
   loop: false,
   isPlaying: false,
+  audioContext: null,
+  waveforms: {},   // mediaId -> Float32Array samples
+  waveformReady: {},
 
   init() {
     this.newProject();
@@ -1228,8 +1311,10 @@ const state = {
     this.project = {
       id: crypto.randomUUID(), name: 'Sequence 01', fps: 30, resolution: '1280x720',
       createdAt: Date.now(), clips: [], audio: null, tracks: [
-        { id: 'v1', kind: 'video', name: 'V1', locked: false, visible: true, height: 32 },
-        { id: 'a1', kind: 'audio', name: 'A1', locked: false, visible: true, height: 32 },
+        { id: 'v1', kind: 'video', name: 'V1', locked: false, visible: true, height: 32, targeted: true },
+        { id: 'v2', kind: 'video', name: 'V2', locked: false, visible: true, height: 32, targeted: false },
+        { id: 'a1', kind: 'audio', name: 'A1', locked: false, visible: true, height: 32, targeted: true },
+        { id: 'a2', kind: 'audio', name: 'A2', locked: false, visible: true, height: 32, targeted: false },
       ],
     };
     this.playheadSec = 0; this.inPoint = null; this.outPoint = null;
@@ -1264,7 +1349,6 @@ const state = {
     app.updateAll();
   },
 
-  get trackHeight() { return 32; },
   get pxPerSecCalc() { return 80 * (this.zoom / 100); },
 
   totalDuration() {
@@ -1273,8 +1357,8 @@ const state = {
     return max || 10;
   },
 
-  fmt(s, dropFrame = true) {
-    if (!s && s !== 0) return '00:00:00:00';
+  fmt(s) {
+    if (s == null && s !== 0) return '00:00:00:00';
     s = Math.max(0, s);
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
@@ -1283,7 +1367,7 @@ const state = {
     return `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}:${fr.toString().padStart(2,'0')}`;
   },
   fmtShort(s) {
-    if (!s && s !== 0) return '0:00';
+    if (s == null && s !== 0) return '0:00';
     s = Math.max(0, s);
     const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
     return `${m}:${sec.toString().padStart(2,'0')}`;
@@ -1295,11 +1379,29 @@ const state = {
     app.updateAll();
   },
 
-  clipAt(xSec, yTrack) {
-    // find clip at time xSec on track yTrack (kind)
-    const clips = (this.project.clips || []).filter(c => c.trackKind === yTrack);
+  getTrack(kind) {
+    return (this.project.tracks || []).find(t => t.kind === kind && t.targeted) ||
+           (this.project.tracks || []).find(t => t.kind === kind);
+  },
+
+  clipAt(xSec, trackId) {
+    const clips = (this.project.clips || []).filter(c => c.trackId === trackId);
     for (let i = clips.length - 1; i >= 0; i--) {
       const c = clips[i];
+      if (xSec >= c.offset && xSec <= c.offset + c.duration) return c;
+    }
+    return null;
+  },
+
+  topVideoClipAt(xSec) {
+    // topmost visible video clip at time xSec
+    const vids = (this.project.clips || [])
+      .filter(c => c.trackKind === 'video')
+      .sort((a,b) => a.zIndex - b.zIndex);
+    for (let i = vids.length - 1; i >= 0; i--) {
+      const c = vids[i];
+      const trk = this.project.tracks.find(t => t.id === c.trackId);
+      if (!trk || !trk.visible) continue;
       if (xSec >= c.offset && xSec <= c.offset + c.duration) return c;
     }
     return null;
@@ -1341,7 +1443,7 @@ const storage = {
 EMBED_JS_STORAGE_JS
 
 cat > "$APP_DIR/js/timeline.js" << 'EMBED_JS_TIMELINE_JS'
-/* ============ timeline.js — Multi-track Timeline ============ */
+/* ============ timeline.js — Multi-track Timeline with trimming ============ */
 const timeline = {
   canvas: document.getElementById('timeline-canvas'),
   ctx: document.getElementById('timeline-canvas').getContext('2d'),
@@ -1352,8 +1454,9 @@ const timeline = {
   markersEl: document.getElementById('timeline-markers'),
   zoomSlider: document.getElementById('timeline-zoom'),
   zoomVal: document.getElementById('zoom-val'),
-  dragging: null,  // {type:'move'|'trim'|'razor'|'scroll', clipId, startX, startSec, offsetX}
+  dragging: null,   // {type:'move'|'trimL'|'trimR'|'razor', clipId, startX, startSec, ...}
   hoverClip: null,
+  hoverEdge: null,  // 'l'|'r'|null
   lastRenderTime: 0,
 
   init() {
@@ -1367,14 +1470,8 @@ const timeline = {
     this.zoomSlider.addEventListener('input', (e) => {
       state.zoom = parseInt(e.target.value);
       this.zoomVal.textContent = state.zoom + '%';
-      this.drawRuler(); this.draw();
+      this.drawRuler(); this.drawTrackHeaders(); this.draw();
     });
-    document.getElementById('zoom-slider').addEventListener('input', (e) => {
-      state.zoom = parseInt(e.target.value);
-      this.zoomVal.textContent = state.zoom + '%';
-      this.drawRuler(); this.draw();
-    });
-    // keyboard
     window.addEventListener('keydown', (e) => {
       if (e.key.toLowerCase() === 'v') { e.preventDefault(); this.setTool('selection'); }
       if (e.key.toLowerCase() === 'c') { e.preventDefault(); this.setTool('razor'); }
@@ -1383,6 +1480,7 @@ const timeline = {
       if (e.key === 'S') { e.preventDefault(); this.splitAtPlayhead(); }
     });
     this.drawRuler();
+    this.drawTrackHeaders();
     this.draw();
   },
 
@@ -1401,14 +1499,14 @@ const timeline = {
   addVideoTrack() {
     state.pushUndo();
     const n = (state.project.tracks.filter(t=>t.kind==='video').length) + 1;
-    state.project.tracks.push({ id: 'v'+n, kind:'video', name:'V'+n, locked:false, visible:true, height:32 });
-    this.drawRuler(); this.draw();
+    state.project.tracks.push({ id: 'v'+n, kind:'video', name:'V'+n, locked:false, visible:true, height:32, targeted:false });
+    this.drawRuler(); this.drawTrackHeaders(); this.draw();
   },
   addAudioTrack() {
     state.pushUndo();
     const n = (state.project.tracks.filter(t=>t.kind==='audio').length) + 1;
-    state.project.tracks.push({ id: 'a'+n, kind:'audio', name:'A'+n, locked:false, visible:true, height:32 });
-    this.drawRuler(); this.draw();
+    state.project.tracks.push({ id: 'a'+n, kind:'audio', name:'A'+n, locked:false, visible:true, height:32, targeted:false });
+    this.drawRuler(); this.drawTrackHeaders(); this.draw();
   },
 
   drawRuler() {
@@ -1416,7 +1514,6 @@ const timeline = {
     const px = state.pxPerSecCalc;
     const wrap = this.wrap;
     ruler.style.width = Math.max(wrap.clientWidth, this.totalDuration() * px + 200) + 'px';
-    // clear and redraw tick marks via CSS gradient is in CSS; we just size it
     ruler.innerHTML = '';
     const step = px >= 160 ? 1 : (px >= 80 ? 5 : 10);
     const startSec = Math.floor(wrap.scrollLeft / px / step) * step;
@@ -1426,8 +1523,7 @@ const timeline = {
       const div = document.createElement('div');
       div.style.position = 'absolute';
       div.style.left = (s * px) + 'px';
-      div.style.width = '1px';
-      div.style.top = '0'; div.style.bottom = '0';
+      div.style.width = '1px'; div.style.top = '0'; div.style.bottom = '0';
       div.style.borderLeft = '1px solid #444';
       frag.appendChild(div);
       const lab = document.createElement('div');
@@ -1449,6 +1545,27 @@ const timeline = {
     return max || 10;
   },
 
+  drawTrackHeaders() {
+    const trackH = state.trackHeight;
+    this.trackHeader.innerHTML = '';
+    let y = 30;
+    state.project.tracks.forEach(trk => {
+      if (!trk.visible) { y += trk.height; return; }
+      const row = document.createElement('div');
+      row.className = 'track-row ' + trk.kind;
+      row.style.height = trk.height + 'px';
+      row.style.top = y + 'px';
+      row.innerHTML = `
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;padding-left:6px;">${trk.name}</span>
+        ${trk.targeted ? '<span style="color:#00d1b2;">&#x25B6;</span>' : '<span style="color:#666;">&#x25B6;</span>'}
+        <span class="track-eye" title="Toggle visibility">&#x1F441;</span>
+        <span class="track-lock" title="Lock track">&#x1F512;</span>
+      `;
+      this.trackHeader.appendChild(row);
+      y += trk.height;
+    });
+  },
+
   draw() {
     const now = performance.now();
     if (now - this.lastRenderTime < 16 && !this.dragging) return;
@@ -1458,21 +1575,20 @@ const timeline = {
     const wrap = this.wrap;
     const px = state.pxPerSecCalc;
     const trackH = state.trackHeight;
-    const headerW = 60;
     const rulerH = 30;
 
     const dur = this.totalDuration();
+    let contentH = rulerH;
+    state.project.tracks.forEach(t => { if (t.visible) contentH += t.height; });
+    contentH += 10;
     const contentW = Math.max(wrap.clientWidth, dur * px + 200);
-    const contentH = rulerH + (state.project.tracks.reduce((sum,t)=>sum+(t.visible?t.height:0),0)) + 10;
     this.canvas.width = contentW;
     this.canvas.height = contentH;
     this.wrap.style.height = contentH + 'px';
-    // scroll width
     this.wrap.style.width = Math.max(wrap.clientWidth, contentW) + 'px';
 
     ctx.clearRect(0, 0, contentW, contentH);
 
-    // draw clips per track
     let y = rulerH;
     state.project.tracks.forEach(trk => {
       if (!trk.visible) { y += trk.height; return; }
@@ -1480,69 +1596,57 @@ const timeline = {
       trackClips.forEach(clip => {
         const x = clip.offset * px;
         const wdt = Math.max(clip.duration * px, 6);
-        const isVideo = trk.kind === 'video';
+        const isVideo = clip.trackKind === 'video';
         const sel = clip.id === state.selectedClipId;
         const hov = clip.id === this.hoverClip;
-        ctx.fillStyle = sel ? varSelected() : (isVideo ? '#2a4a5f' : '#3a3a22');
-        if (hov) ctx.fillStyle = '#4a6a7f';
+        // edge detect for trim cursor
+        let edge = null;
+        if (state.tool === 'selection' && hov) {
+          const rx = this.wrap.scrollLeft + (eX => eX)(0); // placeholder
+          const leftDist = Math.abs(x - (this._mouseX||0));
+          const rightDist = Math.abs((x+wdt) - (this._mouseX||0));
+          if (leftDist < 8) edge = 'l';
+          else if (rightDist < 8) edge = 'r';
+        }
+        ctx.fillStyle = sel ? '#00d1b2' : (isVideo ? '#2a4a5f' : '#3a3a22');
+        if (hov && !sel) ctx.fillStyle = '#4a6a7f';
         ctx.fillRect(x, y + 5, wdt - 2, trk.height - 10);
         // label
         ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textBaseline = 'middle';
-        ctx.fillText(clip.name || 'Clip', x + 5, y + trk.height/2);
-        // selected border
+        ctx.fillText((clip.name || 'Clip') + (isVideo?'':' [A]'), x + 5, y + trk.height/2);
         if (sel) {
           ctx.strokeStyle = '#00d1b2'; ctx.lineWidth = 2;
           ctx.strokeRect(x, y + 5, wdt - 2, trk.height - 10);
+          // trim handles
+          ctx.fillStyle = '#00d1b2';
+          ctx.fillRect(x-3, y+5, 6, trk.height-10);
+          ctx.fillRect(x+wdt-3, y+5, 6, trk.height-10);
         }
-        // duration badge
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.font = '10px sans-serif';
-        ctx.fillText(state.fmtShort(clip.duration), x + wdt - 30, y + trk.height - 6);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.font = '10px sans-serif';
+        ctx.fillText(state.fmtShort(clip.duration), x + wdt - 34, y + trk.height - 6);
       });
       y += trk.height;
     });
 
-    // playhead
     const pxPos = state.playheadSec * px;
     this.playheadEl.style.left = pxPos + 'px';
     this.playheadEl.style.top = rulerH + 'px';
     this.playheadEl.style.height = (contentH - rulerH) + 'px';
     this.playheadEl.style.display = 'block';
 
-    // markers (in/out on timeline)
     this.markersEl.innerHTML = '';
     if (state.inPoint != null) {
       const d = document.createElement('div');
       d.style.position='absolute'; d.style.left=(state.inPoint*px)+'px'; d.style.top=rulerH+'px';
-      d.style.bottom='0'; d.style.width='2px'; d.style.background='#ffb300'; d.style.zIndex=15;
+      d.style.bottom='0'; d.style.width='3px'; d.style.background='#ffb300'; d.style.zIndex=15;
       this.markersEl.appendChild(d);
     }
     if (state.outPoint != null) {
       const d = document.createElement('div');
       d.style.position='absolute'; d.style.left=(state.outPoint*px)+'px'; d.style.top=rulerH+'px';
-      d.style.bottom='0'; d.style.width='2px'; d.style.background='#ffb300'; d.style.zIndex=15;
+      d.style.bottom='0'; d.style.width='3px'; d.style.background='#ffb300'; d.style.zIndex=15;
       this.markersEl.appendChild(d);
     }
-
-    // track headers
-    this.drawTrackHeaders(rulerH);
-  },
-  drawTrackHeaders(rulerH) {
-    const trackH = state.trackHeight;
-    this.trackHeader.innerHTML = '';
-    let y = rulerH;
-    state.project.tracks.forEach(trk => {
-      if (!trk.visible) { y += trk.height; return; }
-      const row = document.createElement('div');
-      row.className = 'track-row ' + trk.kind;
-      row.style.height = trk.height + 'px';
-      row.innerHTML = `
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${trk.name}</span>
-        <span class="track-eye" title="Toggle visibility">&#x1F441;</span>
-        <span class="track-lock" title="Lock track">&#x1F512;</span>
-      `;
-      this.trackHeader.appendChild(row);
-      y += trk.height;
-    });
   },
 
   /* ----- interaction ----- */
@@ -1550,11 +1654,11 @@ const timeline = {
     if (e.target !== this.canvas && e.target !== this.wrap && e.target !== this.ruler) return;
     const rect = this.canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
-    const y = (e.clientY - rect.top) + (this.wrap.scrollTop || 0);
+    const y = (e.clientY - rect.top) + (this.wrap.scrollTop||0);
+    this._mouseX = x;
     const px = state.pxPerSecCalc;
     const t = x / px;
 
-    // ruler click: set playhead
     if (y < 30) {
       state.playheadSec = Math.max(0, t);
       preview.seek(state.playheadSec);
@@ -1563,18 +1667,26 @@ const timeline = {
       return;
     }
 
-    // find clip under cursor
+    // find clip under cursor, check edges first for trim
     const trackY = y - 30;
     let ty = 30;
-    const hit = (state.project.clips || []).slice().reverse().find(clip => {
+    let hit = null, hitEdge = null;
+    for (const clip of (state.project.clips || []).slice().reverse()) {
       const trk = state.project.tracks.find(t => t.id === clip.trackId);
-      if (!trk || !trk.visible) return false;
-      if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; return false; }
+      if (!trk || !trk.visible) { ty += trk ? trk.height : 0; continue; }
+      if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; continue; }
       ty += trk.height;
       const left = clip.offset * px;
       const right = left + clip.duration * px;
-      return x >= left && x <= right;
-    });
+      if (x >= left && x <= right) {
+        hit = clip;
+        if (state.tool === 'selection') {
+          if (Math.abs(x - left) < 8) hitEdge = 'l';
+          else if (Math.abs(x - right) < 8) hitEdge = 'r';
+        }
+        break;
+      }
+    }
 
     if (state.tool === 'razor' && hit) {
       state.pushUndo();
@@ -1583,13 +1695,22 @@ const timeline = {
       return;
     }
 
-    if (hit) {
+    if (hit && hitEdge && state.tool === 'selection') {
+      state.pushUndo();
       state.selectClip(hit.id);
-      state.dragging = { type: 'move', clipId: hit.id, startX: x, startSec: hit.offset, offsetX: x };
+      state.dragging = { type: 'trim', clipId: hit.id, edge: hitEdge, startX: x, startSec: hit.offset, startDur: hit.duration, startLeft: hit.offset };
       this.draw();
       return;
     }
-    // empty space: set playhead
+
+    if (hit) {
+      state.pushUndo();
+      state.selectClip(hit.id);
+      state.dragging = { type: 'move', clipId: hit.id, startX: x, startSec: hit.offset };
+      this.draw();
+      return;
+    }
+
     state.playheadSec = Math.max(0, t);
     state.selectClip(null);
     preview.seek(state.playheadSec);
@@ -1598,43 +1719,65 @@ const timeline = {
   },
 
   onMouseMove(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
+    const y = (e.clientY - rect.top) + (this.wrap.scrollTop||0);
+    this._mouseX = x;
+    const px = state.pxPerSecCalc;
+    const trackY = y - 30;
+
     if (!state.dragging) {
-      // hover detection
-      const rect = this.canvas.getBoundingClientRect();
-      const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
-      const y = (e.clientY - rect.top) + (this.wrap.scrollTop || 0);
-      const px = state.pxPerSecCalc;
-      const trackY = y - 30;
-      let ty = 30;
-      let hover = null;
+      let ty = 30; let hover = null;
       for (const clip of state.project.clips || []) {
         const trk = state.project.tracks.find(t => t.id === clip.trackId);
         if (!trk || !trk.visible) continue;
         if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; continue; }
         ty += trk.height;
-        if (x >= clip.offset*px && x <= (clip.offset+clip.duration)*px) { hover = clip; }
+        if (x >= clip.offset*px && x <= (clip.offset+clip.duration)*px) hover = clip;
       }
       this.hoverClip = hover ? hover.id : null;
+      // cursor style
+      if (hover && state.tool === 'selection') {
+        const left = hover.offset*px, right = left+hover.duration*px;
+        if (Math.abs(x-left)<8 || Math.abs(x-right)<8) this.canvas.style.cursor = 'ew-resize';
+        else this.canvas.style.cursor = 'move';
+      } else {
+        this.canvas.style.cursor = state.tool === 'razor' ? 'crosshair' : 'default';
+      }
       this.draw();
       return;
     }
-    const rect = this.canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
-    const px = state.pxPerSecCalc;
-    let newSec = (x - state.dragging.startX) / px + state.dragging.startSec;
-    if (state.snap) {
-      newSec = Math.round(newSec * 10) / 10;
+
+    const d = state.dragging;
+    if (d.type === 'move') {
+      let newSec = (x - d.startX) / px + d.startSec;
+      if (state.snap) newSec = Math.round(newSec * 10) / 10;
+      newSec = Math.max(0, newSec);
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      if (clip) { clip.offset = newSec; state.playheadSec = newSec; }
+    } else if (d.type === 'trim') {
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      if (!clip) return;
+      if (d.edge === 'l') {
+        let newOffset = (x - d.startX) / px + d.startSec;
+        if (state.snap) newOffset = Math.round(newOffset * 10) / 10;
+        const maxOffset = clip.offset + clip.duration - 0.5;
+        newOffset = Math.min(newOffset, maxOffset);
+        const durChange = newOffset - clip.offset;
+        clip.start += durChange;
+        clip.offset = newOffset;
+        clip.duration = Math.max(0.5, clip.duration - durChange);
+      } else if (d.edge === 'r') {
+        let newRight = (x - d.startX) / px + d.startSec + d.startDur;
+        if (state.snap) newRight = Math.round(newRight * 10) / 10;
+        newRight = Math.max(newRight, clip.offset + 0.5);
+        clip.duration = newRight - clip.offset;
+      }
     }
-    newSec = Math.max(0, newSec);
-    const clip = state.project.clips.find(c => c.id === state.dragging.clipId);
-    if (clip) {
-      clip.offset = newSec;
-      state.playheadSec = newSec;
-      this.draw(); preview.render(); app.updateUI();
-    }
+    this.draw(); preview.render(); app.updateUI();
   },
 
-  onMouseUp() { state.dragging = null; this.draw(); },
+  onMouseUp() { state.dragging = null; this.canvas.style.cursor = 'default'; this.draw(); },
 
   splitClip(clip, atSec) {
     const localT = atSec - clip.offset;
@@ -1650,6 +1793,25 @@ const timeline = {
     };
     clip.duration = localT;
     state.project.clips.push(right);
+    state.selectClip(right.id);
+  },
+
+  addClipAt(item, atSec) {
+    state.pushUndo();
+    const trackKind = item.type.startsWith('video') ? 'video' : 'audio';
+    const trk = state.getTrack(trackKind);
+    const duration = Math.min(item.duration || 5, 10);
+    const clip = {
+      id: crypto.randomUUID(), mediaId: item.id, name: item.name,
+      start: 0, duration,
+      trackKind, trackId: trk ? trk.id : (trackKind === 'video' ? 'v1' : 'a1'),
+      offset: Math.max(0, atSec), zIndex: (state.project.clips.length), volume: 100,
+      text: '', textColor: '#ffffff', x: 0, y: 0, scale: 100, rotation: 0, opacity: 100,
+    };
+    state.project.clips.push(clip);
+    state.selectClip(clip.id);
+    state.playheadSec = clip.offset + clip.duration;
+    this.draw(); preview.render(); app.updateUI();
   },
 
   cut() {
@@ -1677,13 +1839,7 @@ const timeline = {
     this.draw(); preview.render();
   },
   render() { this.draw(); },
-  updateInfo() {
-    const el = document.getElementById('tl-status');
-    const n = (state.project.clips||[]).length;
-    el.textContent = n === 0 ? 'Select a clip to edit properties' : n + ' clip' + (n!==1?'s':'') + ' on sequence';
-  },
 };
-function varSelected() { return '#00d1b2'; }
 
 EMBED_JS_TIMELINE_JS
 
@@ -2143,6 +2299,5 @@ echo "==> Installation complete!"
 echo "==> Run:  temu-premiere"
 echo "==> Or find \"Temu Premiere\" in your app menu"
 echo ""
-# Launch automatically
 "$BIN_DIR/temu-premiere" &
 

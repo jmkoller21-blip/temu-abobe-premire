@@ -77,7 +77,7 @@ const project = {
         state.selectClip(item.id);
         sourceMonitor.load(item.url);
       };
-      div.ondblclick = () => timeline.addClip(item);
+      div.ondblclick = () => timeline.addClipAt(item, state.playheadSec);
       const dur = state.fmtShort(item.duration);
       const size = this.fmtSize(item.size);
       if (this.viewMode === 'list') {

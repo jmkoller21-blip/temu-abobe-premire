@@ -1,4 +1,4 @@
-/* ============ export.js — Export Media ============ */
+/* ============ export.js — Export Media (real frame compositing) ============ */
 const exportMod = {
   dialog: document.getElementById('export-dialog'),
   progress: document.getElementById('export-progress'),
@@ -54,30 +54,55 @@ const exportMod = {
       recorder.start();
       let frame = 0;
       const totalFrames = Math.ceil(duration * fps);
+      const step = 1 / fps;
+      // cache clip video elements
+      const clipVids = {};
+      const getVid = (mediaId) => {
+        if (clipVids[mediaId]) return clipVids[mediaId];
+        const v = document.createElement('video');
+        v.muted = true; v.playsinline = true;
+        const media = project.items.find(m => m.id === mediaId);
+        v.src = media ? media.url : '';
+        clipVids[mediaId] = v;
+        return v;
+      };
       const nextFrame = () => {
-        const t = frame * step();
+        const t = frame * step;
         if (t > duration) { recorder.stop(); return; }
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
-        state.project.clips.forEach(clip => {
-          if (clip.trackKind !== 'video') return;
-          if (t < clip.offset || t >= clip.offset + clip.duration) return;
-          ctx.fillStyle = '#2a4a5f';
-          ctx.fillRect(0, 0, width, height);
+        const clip = state.topVideoClipAt(t);
+        if (clip) {
+          const media = project.items.find(m => m.id === clip.mediaId);
+          const v = getVid(clip.mediaId);
+          const localT = t - clip.offset + clip.start;
+          if (localT >= 0 && media && v.readyState >= 1 && v.videoWidth) {
+            v.currentTime = localT;
+            const cw = v.videoWidth, ch = v.videoHeight;
+            const scale = (clip.scale||100)/100;
+            const drawW = cw*scale, drawH = ch*scale;
+            const dx = width/2 + (clip.x||0) - drawW/2;
+            const dy = height/2 + (clip.y||0) - drawH/2;
+            ctx.globalAlpha = (clip.opacity||100)/100;
+            ctx.drawImage(v, dx, dy, drawW, drawH);
+            ctx.globalAlpha = 1;
+          }
           if (clip.text) {
+            ctx.save();
+            ctx.translate(width/2 + (clip.x||0), height/2 + (clip.y||0));
+            ctx.rotate((clip.rotation||0)*Math.PI/180);
             ctx.font = 'bold 48px sans-serif';
             ctx.fillStyle = clip.textColor || '#ffffff';
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
-            ctx.fillText(clip.text, width/2 + (clip.x||0), height/2 + (clip.y||0));
-            ctx.shadowBlur = 0;
+            ctx.textAlign='center'; ctx.textBaseline='middle';
+            ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
+            ctx.fillText(clip.text, 0, 0);
+            ctx.restore();
           }
-        });
+        }
         const p = Math.round((frame / totalFrames) * 100);
         this.bar.style.width = p + '%'; this.pct.textContent = p + '%';
         frame++;
         requestAnimationFrame(nextFrame);
       };
-      const step = () => 1 / fps;
       nextFrame();
     });
   },
