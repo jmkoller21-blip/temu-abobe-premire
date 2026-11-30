@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
-#  Version: 1.0.1
+#  Version: 1.0.2
 #  Download this file, run:  chmod +x install-temu-premiere.sh
 #  ./install-temu-premiere.sh
 #  Nothing else needed — works on 2GB RAM / Intel Celeron.
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 APP_NAME="temu-premiere"
-APP_VERSION="1.0.1"
+APP_VERSION="1.0.2"
 APP_DIR="$HOME/.local/share/$APP_NAME"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
@@ -19,7 +19,422 @@ echo "==> Installing to $APP_DIR"
 
 mkdir -p "$APP_DIR/css" "$APP_DIR/js" "$APP_DIR/assets" "$BIN_DIR" "$DESKTOP_DIR"
 
-cat > "$APP_DIR/index.html" << "EMBED_INDEX_HTML"
+base64 -d << 'EMBED_BIN_ASSETS_ICON-192_PNG' > "$APP_DIR/assets/icon-192.png"
+iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAADg0lEQVR4nO3Twa0kRRRE0bHjm4Ap
+OIGPeIJFIKRaIYFqhqmOzr5ncfZPmXG/fX19/QlV39YHwJIASBMAaQIgTQCkCYA0AZAmANIEQJoA
+SBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAm
+ANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCk
+CYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCeDuQ/3x+/wGHvjX9QGn
++DsAEXweAdx9qCsAIXwWAdx9qH8EIITPIIC7D/UvAYjgbAK4+1D/EYAQziWAuw91IwAhnEcAdx/q
+OwIQwTkEcPehvjMAIZxBAHcf6gcDEMJ7E8Ddh/qfAYjgPQng7kP9hACE8H4EcPehfmIAQngfArj7
+UA8EIIQ9Adx9qAcDEMHwX9cHnOLpAIQw+tf1Aad4VQBCePG/rg84xasDEMGL/nV9wCkWAQjhBf+6
+PuAUywCE8OC/rg84xXr8InjoX9cHnGI9fCE89K/rA06xHrwQHvrX9QGnWA9dBA/96/qAU6xHLoSH
+/nV9wCnW4xbCQ/+6PuAU61EL4aF/XR9wivWYDf+hf10fcIr1qA3/oX9dH3CK9bgN/6F/XR9wivXI
+jf+hf10fcIr10A3/oX9dH3CK9eAN/6F/XR9wivXwjf+hf10fcArD/0wCuPtQhv+RBHD3oYz/Iwng
+7kMZ/kcSwN2HMvyPJIC7D2X8H0kAl19+/S1l/d7vQgCX9SAFsCGAy3qQAtgQwGU9SAFsCOCyHqQA
+NgRwWQ9SABsCuKwHKYANAVzWgxTAhgAu60EKYEMAl/UgBbAhgMt6kALYEMBlPUgBbAjgsh6kADYE
+cFkPUgAbArisBymADQFc1oMUwIYASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAm
+ANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCk
+CYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMA
+aQIgTQCkCYA0AZAmANIEQJoASBMAaX8BXqkuMczR/MEAAAAASUVORK5CYII=
+EMBED_BIN_ASSETS_ICON-192_PNG
+
+base64 -d << 'EMBED_BIN_ASSETS_ICON-512_PNG' > "$APP_DIR/assets/icon-512.png"
+iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAMFUlEQVR4nO3WwY0gxxVEQdpBE2SK
+nJCP8kQWUdBBYFGkCO72TuX0vDjEvdH1gXw//fzzz78AAC0/rT8AALhPAABAkAAAgCABAABBAgAA
+ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAA
+gCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQA
+ACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJ
+AAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABB
+AgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABA
+kAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAA
+ECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQA
+AAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCAB
+AABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBI
+AABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAI
+EgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAA
+ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAA
+gCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQA
+ACBIAMDhp3/9c/4NADcIADj8JwBEAFAgAODw3wAQAsBXJwDg8L8BIASAr0oAwOH/BYAIAL4aAQCH
+PwsAIQB8JQIADn8lAIQA8BUIADh8SwAIAeDNBAAcvicARADwRgIADt8bAEIAeBsBAIenASAEgLcQ
+AHD4UQEgAoDPTgDA4UcGgBAAPjMBAIePCAAhAHxGAgAOHxkAQgD4TAQAHG4EgAgAPgMBAIdbASAE
+gDUBAIfbASAEgBUBAIdVAIgA4DYBAIdlAAgB4CYBAIf1+AsB4BYBAIf16AsB4BYBAIf12IsA4BYB
+AIf10AsB4BYBAIf1wAsB4BYBAIf1sIsA4BYBAIf1qAsB4BYBAIf1mAsB4BYBAIf1iAsB4BYBAIf1
+eIsA4BYBAIf1cAsB4BYBAIf1YAsB4BYBAIf1UIsA4BYBAIf1SAsB4BYBAIf1OAsB4BYBAIf1KAsB
+4BYBAIf1GIsA4BYBAIf1EK+t/z9wjwCAw3qAP4v1OwAfTwDAYT28n8n6LYCPJQDgsB7dz2j9JsDH
+EABwWI/tZ7Z+G+DHEgBwWI/sG6zfCPgxBAAc1uP6Fut3Ap4TAHBYD+vbrN8L+H4CAA7rQX2r9bsB
+304AwGE9pG+2fjvg2wgAOKxH9CtYvyHw1wgAOKzH8ytZvyXw5wQAHNaj+RWt3xT4YwIADuux/KrW
+7wr8ngCAw3oov7r1+wK/EgBwWA9kxfqdAQEAv7EexpL1W0OdAIDDehSL1m8OVQIADusxLFu/PdQI
+ADisRxAhALcIADisxw8RALcIADishw8hALcIADisBw8hALcIADishw4RALcIADisRw4hALcIADis
+xw0hALcIADisRw0hALcIADisxwwRALcIADishwwhALcIADisBwwhALcIADishwsRALcIADisRwsh
+ALcIADisxwohALcIADisRwohALcIADisxwnDD7cIADisRwrDD7cIADisxwrDD7cIADisRwvjD7cI
+ADishwvDD7cIADisBwzDD7cIADishwzjD7cIADisxwzDD7cIADisRw3DD7cIADisxw3DD7cIADis
+Rw7jD7cIADishw7DD7cIADisBw/DD7cIADishw/jD7cIADisx69s/fZQIwDgsB7BovWbQ5UAgMN6
+DEvWbw11AgAO61GsWL8zIADgN9bD+NWt3xf4lQCAw3ogv6r1uwK/JwDgsB7Kr2j9psAfEwBwWI/l
+V7J+S+DPCQA4rEfzK1i/IfDXCAA4rMfzzdZvB3wbAQCH9Yi+1frdgG8nAOCwHtK3Wb8X8P0EABzW
+g/oW63cCnhMAcFgP6xus3wj4MQQAHNbj+pmt3wb4sQQAHNYj+xmt3wT4GAIADuux/UzWbwF8LAEA
+h/XofhbrdwA+ngCAw3p419b/H7hHAMBhPcCGH7hFAMBhPcTGH7hFAMBhPcaGH7hFAMBhPcqGH7hF
+AMBhPc6GH7hFAMBhPdLGH7hFAPBqf/v7P2Bmff/whADg1dYDQNv6/uEJAcCrrQeAtvX9wxMCgFdb
+DwBt6/uHJwQAr7YeANrW9w9PCABebT0AtK3vH54QALzaegBoW98/PCEAeLX1ANC2vn94QgDwausB
+oG19//CEAODV1gNA2/r+4QkBwKutB4C29f3DEwKAV1sPAG3r+4cnBACvth4A2tb3D08IAF5tPQC0
+re8fnhAAvNp6AGhb3z88IQB4tfUA0La+f3hCAPBq6wGgbX3/8IQA4NXWA0Db+v7hCQHAq60HgLb1
+/cMTAoBXWw8Abev7hycEAK+2HgDa1vcPTwgAXm09ALSt7x+eEAC82noAaFvfPzwhAHi19QDQtr5/
+eEIA8GrrAaBtff/whADg1dYDQNv6/uEJAcCrrQeAtvX9wxMCgFdbDwBt6/uHJwQAr7YeANrW9w9P
+CABebT0AtK3vH54QALzaegBoW98/PCEAeLX1ANC2vn94QgDwausBoG19//CEAODV1gNA2/r+4QkB
+wKutB4C29f3DEwKAV1sPAG3r+4cnBACvth4A2tb3D08IAF5tPQC0re8fnhAAvNp6AGhb3z88IQB4
+tfUA0La+f3hCAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAA
+ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAA
+gCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQA
+ACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJ
+AAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABB
+AgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABA
+kAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAA
+ECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQA
+AAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCAB
+AABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBI
+AABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAI
+EgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAA
+ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACDo35wJcwZ2
+Qg1kAAAAAElFTkSuQmCC
+EMBED_BIN_ASSETS_ICON-512_PNG
+
+cat > "$APP_DIR/css/style.css" << 'EMBED_CSS_STYLE_CSS'
+/* ============ Temu Premiere — Adobe Premiere-style UI ============ */
+:root {
+  --bg: #1a1a1a;
+  --panel: #252525;
+  --panel-alt: #2d2d2d;
+  --border: #3a3a3a;
+  --text: #e6e6e6;
+  --text-muted: #9a9a9a;
+  --accent: #00d1b2;
+  --accent-dim: #008a70;
+  --danger: #ff3b30;
+  --warning: #ffb300;
+  --track-video: #1f2d3a;
+  --track-audio: #2d2d1f;
+  --selected: #00d1b2;
+  --playhead: #ff3b30;
+  --ruler: #333333;
+  --tool-bg: #333333;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  overflow: hidden;
+  user-select: none;
+}
+
+button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 4px 8px;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:active { background: var(--panel-alt); }
+button:focus { outline: 2px solid var(--accent); }
+button.primary { background: var(--accent-dim); color: #000; font-weight: 600; }
+button.primary:hover { background: var(--accent); }
+button.small-btn { padding: 2px 6px; font-size: 10px; }
+button.icon-btn { background: transparent; border: none; color: var(--text-muted); padding: 2px 6px; font-size: 13px; }
+button.icon-btn:hover { color: var(--accent); background: var(--panel-alt); border-radius: 3px; }
+button.active { color: var(--accent); }
+
+/* Hidden */
+.hidden { display: none !important; }
+
+/* ============ Menu Bar ============ */
+menubar {
+  display: flex;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 3px 8px;
+  user-select: none;
+  z-index: 100;
+}
+menu { position: relative; display: inline-block; }
+menu > menuitem {
+  display: inline-block;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: default;
+  background: transparent;
+  border: none;
+  color: var(--text);
+}
+menu > menuitem:hover { background: var(--panel-alt); border-radius: 3px; }
+menuitem[separator="true"] {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 6px;
+  padding: 0;
+  cursor: default;
+}
+
+/* ============ Workspace ============ */
+#workspace {
+  display: flex;
+  height: calc(100vh - 30px);
+}
+
+/* Columns */
+#col-left { width: 340px; min-width: 280px; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+#col-center { flex: 1; min-width: 400px; display: flex; flex-direction: column; }
+#col-right { width: 320px; min-width: 260px; display: flex; flex-direction: column; border-left: 1px solid var(--border); }
+
+/* ============ Panels ============ */
+.panel {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+}
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: #1f1f1f;
+  flex-shrink: 0;
+}
+.panel-header .panel-title { font-weight: 600; font-size: 12px; letter-spacing: 0.3px; color: var(--text); }
+.panel-header .monitor-controls { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.panel-header select { background: #111; border: 1px solid var(--border); color: var(--text); padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+.panel-body { flex: 1; overflow: auto; background: #111; }
+
+.panel-search {
+  width: 100%; background: #111; border: 1px solid var(--border);
+  color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 11px;
+  margin-bottom: 6px;
+}
+
+/* ============ Project Panel ============ */
+.toolbar-row { display: flex; gap: 6px; padding: 6px; background: #141414; border-bottom: 1px solid var(--border); }
+.toolbar-row input { flex: 1; background: #0a0a0a; border: 1px solid var(--border); color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 11px; }
+#project-list { padding: 8px; }
+.project-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px;
+  border: 1px solid transparent; border-radius: 4px; cursor: pointer;
+}
+.project-item:hover { background: var(--panel-alt); border-color: var(--border); }
+.project-item.selected { background: var(--panel-alt); border-color: var(--accent); }
+.project-thumb {
+  width: 40px; height: 30px; background: #0a0a0a; border-radius: 3px;
+  overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #666;
+}
+.project-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.project-info { flex: 1; min-width: 0; }
+.project-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.project-dur { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.empty { padding: 16px; color: var(--text-muted); text-align: center; font-size: 12px; }
+
+/* ============ Monitors ============ */
+.monitor-wrap { flex: 1; display: flex; flex-direction: column; position: relative; }
+.video-wrap {
+  flex: 1; position: relative; background: #000; display: flex;
+  align-items: center; justify-content: center; overflow: hidden; margin: 6px;
+}
+#source-video-wrap { aspect-ratio: 16 / 9; }
+#program-video-wrap { aspect-ratio: 16 / 9; }
+video { max-width: 100%; max-height: 100%; display: block; }
+canvas {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  pointer-events: none; mix-blend-mode: overlay;
+}
+
+.monitor-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+#source-timecode, #program-timecode {
+  position: absolute; top: 6px; left: 6px;
+  background: rgba(0,0,0,0.8); color: var(--accent);
+  padding: 2px 8px; border-radius: 3px; font-family: monospace; font-size: 12px; z-index: 5;
+}
+#program-playhead, #source-playhead {
+  position: absolute; top: 0; left: 0; width: 2px; height: 100%;
+  background: var(--playhead); pointer-events: none; z-index: 4;
+}
+.marker { position: absolute; top: 6px; width: 16px; height: 16px;
+  background: var(--warning); color: #000; border-radius: 50%;
+  font-size: 9px; font-weight: bold; display: flex; align-items: center; justify-content: center; z-index: 5;
+}
+#source-in-marker { left: 6px; }
+#source-out-marker { left: 28px; }
+
+.transport {
+  height: 34px; background: #141414; border-top: 1px solid var(--border);
+  display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0;
+}
+.t-btn { width: 30px; height: 24px; padding: 0; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.source-marks {
+  padding: 6px 8px; background: #141414; border-top: 1px solid var(--border);
+  display: flex; gap: 8px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
+}
+.source-marks span { font-family: monospace; }
+.program-info {
+  padding: 4px 8px; background: #141414; border-top: 1px solid var(--border);
+  display: flex; gap: 16px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
+}
+.program-info span { font-family: monospace; color: var(--accent); }
+
+/* ============ Timeline ============ */
+#panel-timeline { flex: 1; min-height: 260px; display: flex; flex-direction: column; }
+.timeline-controls {
+  display: flex; align-items: center; gap: 10px; padding: 4px 8px; background: #141414; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.tl-label { font-size: 11px; color: var(--text-muted); }
+#timeline-zoom { width: 120px; accent-color: var(--accent); }
+#zoom-val { font-family: monospace; color: var(--accent); min-width: 32px; }
+
+.timeline-wrap { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+
+#timeline-tools {
+  display: flex; gap: 2px; padding: 4px 6px; background: #1a1a1a; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  min-height: 28px; align-items: center;
+}
+.tool-group { display: flex; gap: 1px; }
+.tool {
+  width: 26px; height: 24px; border: 1px solid var(--border); background: var(--tool-bg);
+  color: var(--text); font-size: 11px; font-weight: bold; cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+}
+.tool:hover { border-color: var(--accent); }
+.tool.selected { background: var(--accent); color: #000; border-color: var(--accent); }
+.tool-divider { width: 1px; height: 16px; background: var(--border); margin: 4px 2px; }
+.tool-btn { width: 26px; height: 24px; padding: 0; font-size: 13px; }
+
+#timeline-canvas-wrap {
+  position: relative; flex: 1;
+  overflow-x: auto; overflow-y: hidden;
+  background: #111; display: flex; flex-direction: column;
+}
+#time-ruler {
+  height: 30px; background: var(--ruler); border-bottom: 1px solid var(--border);
+  flex-shrink: 0; position: relative; z-index: 5;
+}
+#track-header-wrap {
+  width: 60px; flex-shrink: 0; background: #1a1a1a;
+  border-right: 1px solid var(--border); position: relative; z-index: 5;
+}
+#track-headers { display: flex; flex-direction: column; }
+.track-row {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 32px; padding: 0 4px; border-bottom: 1px solid var(--border);
+  font-size: 10px; color: var(--text-muted);
+}
+.track-row.video { background: var(--track-video); }
+.track-row.audio { background: var(--track-audio); }
+.track-lock, .track-eye { font-size: 10px; opacity: 0.6; cursor: pointer; }
+.track-eye:hover, .track-lock:hover { opacity: 1; }
+
+#timeline-scroll {
+  position: relative; flex: 1; overflow-x: auto; overflow-y: hidden;
+}
+#timeline-canvas {
+  display: block;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 100% 32px, 80px 100%;
+}
+#timeline-playhead {
+  position: absolute; top: 30px; bottom: 0; width: 2px;
+  background: var(--playhead); left: 0; z-index: 20; pointer-events: none;
+}
+#timeline-markers { position: absolute; top: 30px; bottom: 0; left: 0; right: 0; pointer-events: none; }
+
+#timeline-bottom {
+  height: 24px; background: #111; border-top: 1px solid var(--border);
+  padding: 4px 8px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
+}
+
+/* Clip rendering on canvas is done via JS, but we style hover via canvas interaction */
+
+/* ============ Right Panels ============ */
+.effect-category {
+  font-size: 10px; font-weight: 700; color: var(--text-muted);
+  padding: 6px 8px 2px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.effect-item {
+  padding: 6px 8px; font-size: 11px; cursor: pointer;
+  border-bottom: 1px solid #1a1a1a;
+}
+.effect-item:hover { background: var(--panel-alt); color: var(--accent); }
+
+.inspector-section { margin-bottom: 10px; padding: 8px; }
+.field-row { margin-bottom: 8px; }
+.field-row label {
+  display: block; font-size: 10px; color: var(--text-muted);
+  margin-bottom: 3px; font-weight: 600;
+}
+.field-row input, .field-row select {
+  width: 100%; background: #0a0a0a; border: 1px solid var(--border);
+  color: var(--text); padding: 3px 6px; border-radius: 3px; font-size: 11px;
+}
+.two-inputs { display: flex; gap: 6px; }
+.two-inputs input { flex: 1; }
+input[type="range"] { accent-color: var(--accent); height: 6px; }
+
+/* ============ Dialogs ============ */
+dialog {
+  border: none; border-radius: 6px; padding: 0;
+  background: var(--panel); color: var(--text);
+  box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+  max-width: 520px; width: 90vw;
+}
+.dialog-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
+}
+.dialog-header h3 { font-size: 14px; font-weight: 600; }
+.close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 20px; line-height: 1; padding: 0 6px; cursor: pointer; }
+.close-btn:hover { color: var(--text); }
+.dialog-body { padding: 14px; }
+.dialog-footer {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding: 10px 14px; border-top: 1px solid var(--border);
+}
+.btn-primary { background: var(--accent-dim); color: #000; border-color: var(--accent-dim); font-weight: 600; padding: 6px 14px; }
+.btn-primary:hover { background: var(--accent); }
+.btn-secondary { padding: 6px 14px; }
+.field-row { margin-bottom: 10px; }
+.progress-label { font-size: 11px; margin-bottom: 6px; color: var(--text-muted); }
+.progress-bar { height: 8px; background: #0a0a0a; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+#export-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s; }
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+table td { padding: 6px 4px; border-bottom: 1px solid #222; }
+table td:first-child { color: var(--text-muted); width: 30%; text-align: right; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #111; }
+::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #555; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Clip overlay indicators */
+.clip-badge {
+  position: absolute; top: 4px; right: 4px;
+  font-size: 8px; padding: 1px 4px; border-radius: 2px;
+  background: rgba(0,209,178,0.9); color: #000;
+}
+EMBED_CSS_STYLE_CSS
+
+cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -367,38 +782,7 @@ window.addEventListener('DOMContentLoaded', () => app.init());
 </html>
 EMBED_INDEX_HTML
 
-cat > "$APP_DIR/manifest.json" << "EMBED_MANIFEST_JSON"
-{
-  "name": "Temu Premiere",
-  "short_name": "Temu Premiere",
-  "description": "Lightweight video editor for low-end hardware. Cut clips, add titles and music, export highlight reels.",
-  "version": "1.0.0",
-  "start_url": "./index.html",
-  "display": "standalone",
-  "background_color": "#1a1a1a",
-  "theme_color": "#1a1a1a",
-  "orientation": "landscape",
-  "icons": [
-    {
-      "src": "assets/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "assets/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ],
-  "categories": ["video", "editor", "production"],
-  "launch_handler": {
-    "client_mode": ["focus-existing", "navigate-new", "auto"]
-  }
-}
-
-EMBED_MANIFEST_JSON
-
-cat > "$APP_DIR/js/app.js" << "EMBED_JS_APP_JS"
+cat > "$APP_DIR/js/app.js" << 'EMBED_JS_APP_JS'
 /* ============ app.js — coordinator ============ */
 const app = {
   init() {
@@ -548,7 +932,7 @@ const app = {
 };
 EMBED_JS_APP_JS
 
-cat > "$APP_DIR/js/effects.js" << "EMBED_JS_EFFECTS_JS"
+cat > "$APP_DIR/js/effects.js" << 'EMBED_JS_EFFECTS_JS'
 /* ============ effects.js — Effects panel ============ */
 const effects = {
   apply(kind) {
@@ -574,7 +958,7 @@ const effects = {
 };
 EMBED_JS_EFFECTS_JS
 
-cat > "$APP_DIR/js/export.js" << "EMBED_JS_EXPORT_JS"
+cat > "$APP_DIR/js/export.js" << 'EMBED_JS_EXPORT_JS'
 /* ============ export.js — Export Media (real frame compositing) ============ */
 const exportMod = {
   dialog: document.getElementById('export-dialog'),
@@ -693,7 +1077,7 @@ const exportMod = {
 };
 EMBED_JS_EXPORT_JS
 
-cat > "$APP_DIR/js/lumetri.js" << "EMBED_JS_LUMETRI_JS"
+cat > "$APP_DIR/js/lumetri.js" << 'EMBED_JS_LUMETRI_JS'
 /* ============ lumetri.js — Lumetri Color ============ */
 const lumetri = {
   inputs: ['exposure','contrast','highlights','shadows','whites','blacks','saturation','temp','tint'],
@@ -726,7 +1110,7 @@ const lumetri = {
 };
 EMBED_JS_LUMETRI_JS
 
-cat > "$APP_DIR/js/media.js" << "EMBED_JS_MEDIA_JS"
+cat > "$APP_DIR/js/media.js" << 'EMBED_JS_MEDIA_JS'
 /* ============ media.js — media library ============ */
 const media = {
   items: [],
@@ -841,7 +1225,7 @@ const media = {
 };
 EMBED_JS_MEDIA_JS
 
-cat > "$APP_DIR/js/preview.js" << "EMBED_JS_PREVIEW_JS"
+cat > "$APP_DIR/js/preview.js" << 'EMBED_JS_PREVIEW_JS'
 /* ============ preview.js — Program Monitor with real video compositing ============ */
 const preview = {
   video: document.getElementById('program-video'),
@@ -1003,7 +1387,7 @@ const preview = {
 };
 EMBED_JS_PREVIEW_JS
 
-cat > "$APP_DIR/js/project.js" << "EMBED_JS_PROJECT_JS"
+cat > "$APP_DIR/js/project.js" << 'EMBED_JS_PROJECT_JS'
 /* ============ project.js — Project / Media panel ============ */
 const project = {
   items: [],
@@ -1120,7 +1504,7 @@ const project = {
 };
 EMBED_JS_PROJECT_JS
 
-cat > "$APP_DIR/js/sourceMonitor.js" << "EMBED_JS_SOURCEMONITOR_JS"
+cat > "$APP_DIR/js/sourceMonitor.js" << 'EMBED_JS_SOURCEMONITOR_JS'
 /* ============ sourceMonitor.js — Source Monitor ============ */
 const sourceMonitor = {
   video: document.getElementById('source-video'),
@@ -1265,7 +1649,7 @@ const sourceMonitor = {
 };
 EMBED_JS_SOURCEMONITOR_JS
 
-cat > "$APP_DIR/js/state.js" << "EMBED_JS_STATE_JS"
+cat > "$APP_DIR/js/state.js" << 'EMBED_JS_STATE_JS'
 /* ============ state.js — core project state ============ */
 const state = {
   version: '1.1.0',
@@ -1404,7 +1788,7 @@ const state = {
 };
 EMBED_JS_STATE_JS
 
-cat > "$APP_DIR/js/storage.js" << "EMBED_JS_STORAGE_JS"
+cat > "$APP_DIR/js/storage.js" << 'EMBED_JS_STORAGE_JS'
 /* ============ storage.js — IndexedDB persistence ============ */
 const storage = {
   db: null, name: 'TemuPremiereDB', version: 1,
@@ -1435,7 +1819,7 @@ const storage = {
 };
 EMBED_JS_STORAGE_JS
 
-cat > "$APP_DIR/js/timeline.js" << "EMBED_JS_TIMELINE_JS"
+cat > "$APP_DIR/js/timeline.js" << 'EMBED_JS_TIMELINE_JS'
 /* ============ timeline.js — Multi-track Timeline with trimming ============ */
 const timeline = {
   canvas: document.getElementById('timeline-canvas'),
@@ -1843,429 +2227,43 @@ const timeline = {
   },
   render() { this.draw(); },
 };
-
 EMBED_JS_TIMELINE_JS
 
-base64 -d << "EMBED_ASSETS_ICON_192_PNG" > "$APP_DIR/assets/icon-192.png"
-iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAADg0lEQVR4nO3Twa0kRRRE0bHjm4Ap
-OIGPeIJFIKRaIYFqhqmOzr5ncfZPmXG/fX19/QlV39YHwJIASBMAaQIgTQCkCYA0AZAmANIEQJoA
-SBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAm
-ANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCk
-CYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCeDuQ/3x+/wGHvjX9QGn
-+DsAEXweAdx9qCsAIXwWAdx9qH8EIITPIIC7D/UvAYjgbAK4+1D/EYAQziWAuw91IwAhnEcAdx/q
-OwIQwTkEcPehvjMAIZxBAHcf6gcDEMJ7E8Ddh/qfAYjgPQng7kP9hACE8H4EcPehfmIAQngfArj7
-UA8EIIQ9Adx9qAcDEMHwX9cHnOLpAIQw+tf1Aad4VQBCePG/rg84xasDEMGL/nV9wCkWAQjhBf+6
-PuAUywCE8OC/rg84xXr8InjoX9cHnGI9fCE89K/rA06xHrwQHvrX9QGnWA9dBA/96/qAU6xHLoSH
-/nV9wCnW4xbCQ/+6PuAU61EL4aF/XR9wivWYDf+hf10fcIr1qA3/oX9dH3CK9bgN/6F/XR9wivXI
-jf+hf10fcIr10A3/oX9dH3CK9eAN/6F/XR9wivXwjf+hf10fcArD/0wCuPtQhv+RBHD3oYz/Iwng
-7kMZ/kcSwN2HMvyPJIC7D2X8H0kAl19+/S1l/d7vQgCX9SAFsCGAy3qQAtgQwGU9SAFsCOCyHqQA
-NgRwWQ9SABsCuKwHKYANAVzWgxTAhgAu60EKYEMAl/UgBbAhgMt6kALYEMBlPUgBbAjgsh6kADYE
-cFkPUgAbArisBymADQFc1oMUwIYASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAm
-ANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCk
-CYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMA
-aQIgTQCkCYA0AZAmANIEQJoASBMAaX8BXqkuMczR/MEAAAAASUVORK5CYII=
-EMBED_ASSETS_ICON_192_PNG
+cat > "$APP_DIR/manifest.json" << 'EMBED_MANIFEST_JSON'
+{
+  "name": "Temu Premiere",
+  "short_name": "Temu Premiere",
+  "description": "Lightweight video editor for low-end hardware. Cut clips, add titles and music, export highlight reels.",
+  "version": "1.0.0",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1a1a1a",
+  "theme_color": "#1a1a1a",
+  "orientation": "landscape",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "categories": ["video", "editor", "production"],
+  "launch_handler": {
+    "client_mode": ["focus-existing", "navigate-new", "auto"]
+  }
+}
+EMBED_MANIFEST_JSON
 
-base64 -d << "EMBED_ASSETS_ICON_512_PNG" > "$APP_DIR/assets/icon-512.png"
-iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAMFUlEQVR4nO3WwY0gxxVEQdpBE2SK
-nJCP8kQWUdBBYFGkCO72TuX0vDjEvdH1gXw//fzzz78AAC0/rT8AALhPAABAkAAAgCABAABBAgAA
-ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAA
-gCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQA
-ACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJ
-AAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABB
-AgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABA
-kAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAA
-ECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQA
-AAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCAB
-AABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBI
-AABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAI
-EgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAA
-ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAA
-gCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQA
-ACBIAMDhp3/9c/4NADcIADj8JwBEAFAgAODw3wAQAsBXJwDg8L8BIASAr0oAwOH/BYAIAL4aAQCH
-PwsAIQB8JQIADn8lAIQA8BUIADh8SwAIAeDNBAAcvicARADwRgIADt8bAEIAeBsBAIenASAEgLcQ
-AHD4UQEgAoDPTgDA4UcGgBAAPjMBAIePCAAhAHxGAgAOHxkAQgD4TAQAHG4EgAgAPgMBAIdbASAE
-gDUBAIfbASAEgBUBAIdVAIgA4DYBAIdlAAgB4CYBAIf1+AsB4BYBAIf16AsB4BYBAIf12IsA4BYB
-AIf10AsB4BYBAIf1wAsB4BYBAIf1sIsA4BYBAIf1qAsB4BYBAIf1mAsB4BYBAIf1iAsB4BYBAIf1
-eIsA4BYBAIf1cAsB4BYBAIf1YAsB4BYBAIf1UIsA4BYBAIf1SAsB4BYBAIf1OAsB4BYBAIf1KAsB
-4BYBAIf1GIsA4BYBAIf1EK+t/z9wjwCAw3qAP4v1OwAfTwDAYT28n8n6LYCPJQDgsB7dz2j9JsDH
-EABwWI/tZ7Z+G+DHEgBwWI/sG6zfCPgxBAAc1uP6Fut3Ap4TAHBYD+vbrN8L+H4CAA7rQX2r9bsB
-304AwGE9pG+2fjvg2wgAOKxH9CtYvyHw1wgAOKzH8ytZvyXw5wQAHNaj+RWt3xT4YwIADuux/KrW
-7wr8ngCAw3oov7r1+wK/EgBwWA9kxfqdAQEAv7EexpL1W0OdAIDDehSL1m8OVQIADusxLFu/PdQI
-ADisRxAhALcIADisxw8RALcIADishw8hALcIADisBw8hALcIADishw4RALcIADisRw4hALcIADis
-xw0hALcIADisRw0hALcIADisxwwRALcIADishwwhALcIADisBwwhALcIADishwsRALcIADisRwsh
-ALcIADisxwohALcIADisRwohALcIADisxwnDD7cIADisRwrDD7cIADisxwrDD7cIADisRwvjD7cI
-ADishwvDD7cIADisBwzDD7cIADishwzjD7cIADisxwzDD7cIADisRw3DD7cIADisxw3DD7cIADis
-Rw7jD7cIADishw7DD7cIADisBw/DD7cIADishw/jD7cIADisx69s/fZQIwDgsB7BovWbQ5UAgMN6
-DEvWbw11AgAO61GsWL8zIADgN9bD+NWt3xf4lQCAw3ogv6r1uwK/JwDgsB7Kr2j9psAfEwBwWI/l
-V7J+S+DPCQA4rEfzK1i/IfDXCAA4rMfzzdZvB3wbAQCH9Yi+1frdgG8nAOCwHtK3Wb8X8P0EABzW
-g/oW63cCnhMAcFgP6xus3wj4MQQAHNbj+pmt3wb4sQQAHNYj+xmt3wT4GAIADuux/UzWbwF8LAEA
-h/XofhbrdwA+ngCAw3p419b/H7hHAMBhPcCGH7hFAMBhPcTGH7hFAMBhPcaGH7hFAMBhPcqGH7hF
-AMBhPc6GH7hFAMBhPdLGH7hFAPBqf/v7P2Bmff/whADg1dYDQNv6/uEJAcCrrQeAtvX9wxMCgFdb
-DwBt6/uHJwQAr7YeANrW9w9PCABebT0AtK3vH54QALzaegBoW98/PCEAeLX1ANC2vn94QgDwausB
-oG19//CEAODV1gNA2/r+4QkBwKutB4C29f3DEwKAV1sPAG3r+4cnBACvth4A2tb3D08IAF5tPQC0
-re8fnhAAvNp6AGhb3z88IQB4tfUA0La+f3hCAPBq6wGgbX3/8IQA4NXWA0Db+v7hCQHAq60HgLb1
-/cMTAoBXWw8Abev7hycEAK+2HgDa1vcPTwgAXm09ALSt7x+eEAC82noAaFvfPzwhAHi19QDQtr5/
-eEIA8GrrAaBtff/whADg1dYDQNv6/uEJAcCrrQeAtvX9wxMCgFdbDwBt6/uHJwQAr7YeANrW9w9P
-CABebT0AtK3vH54QALzaegBoW98/PCEAeLX1ANC2vn94QgDwausBoG19//CEAODV1gNA2/r+4QkB
-wKutB4C29f3DEwKAV1sPAG3r+4cnBACvth4A2tb3D08IAF5tPQC0re8fnhAAvNp6AGhb3z88IQB4
-tfUA0La+f3hCAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAA
-ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAA
-gCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQA
-ACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJ
-AAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABB
-AgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABA
-kAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAA
-ECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQA
-AAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCAB
-AABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBI
-AABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAI
-EgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAA
-ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACDo35wJcwZ2
-Qg1kAAAAAElFTkSuQmCC
-EMBED_ASSETS_ICON_512_PNG
-
-cat > "$APP_DIR/css/style.css" << "EMBED_CSS_STYLE_CSS"
-/* ============ Temu Premiere — Adobe Premiere-style UI ============ */
-:root {
-  --bg: #1a1a1a;
-  --panel: #252525;
-  --panel-alt: #2d2d2d;
-  --border: #3a3a3a;
-  --text: #e6e6e6;
-  --text-muted: #9a9a9a;
-  --accent: #00d1b2;
-  --accent-dim: #008a70;
-  --danger: #ff3b30;
-  --warning: #ffb300;
-  --track-video: #1f2d3a;
-  --track-audio: #2d2d1f;
-  --selected: #00d1b2;
-  --playhead: #ff3b30;
-  --ruler: #333333;
-  --tool-bg: #333333;
-}
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; }
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  font-size: 12px;
-  overflow: hidden;
-  user-select: none;
-}
-
-button {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 4px 8px;
-  border-radius: 3px;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-button:hover { border-color: var(--accent); }
-button:active { background: var(--panel-alt); }
-button:focus { outline: 2px solid var(--accent); }
-button.primary { background: var(--accent-dim); color: #000; font-weight: 600; }
-button.primary:hover { background: var(--accent); }
-button.small-btn { padding: 2px 6px; font-size: 10px; }
-button.icon-btn { background: transparent; border: none; color: var(--text-muted); padding: 2px 6px; font-size: 13px; }
-button.icon-btn:hover { color: var(--accent); background: var(--panel-alt); border-radius: 3px; }
-button.active { color: var(--accent); }
-
-/* Hidden */
-.hidden { display: none !important; }
-
-/* ============ Menu Bar ============ */
-menubar {
-  display: flex;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-  padding: 3px 8px;
-  user-select: none;
-  z-index: 100;
-}
-menu { position: relative; display: inline-block; }
-menu > menuitem {
-  display: inline-block;
-  padding: 5px 10px;
-  font-size: 12px;
-  cursor: default;
-  background: transparent;
-  border: none;
-  color: var(--text);
-}
-menu > menuitem:hover { background: var(--panel-alt); border-radius: 3px; }
-menuitem[separator="true"] {
-  display: inline-block;
-  width: 1px;
-  height: 16px;
-  background: var(--border);
-  margin: 0 6px;
-  padding: 0;
-  cursor: default;
-}
-
-/* ============ Workspace ============ */
-#workspace {
-  display: flex;
-  height: calc(100vh - 30px);
-}
-
-/* Columns */
-#col-left { width: 340px; min-width: 280px; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
-#col-center { flex: 1; min-width: 400px; display: flex; flex-direction: column; }
-#col-right { width: 320px; min-width: 260px; display: flex; flex-direction: column; border-left: 1px solid var(--border); }
-
-/* ============ Panels ============ */
-.panel {
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  min-height: 120px;
-}
-.panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--border);
-  background: #1f1f1f;
-  flex-shrink: 0;
-}
-.panel-header .panel-title { font-weight: 600; font-size: 12px; letter-spacing: 0.3px; color: var(--text); }
-.panel-header .monitor-controls { display: flex; align-items: center; gap: 6px; font-size: 11px; }
-.panel-header select { background: #111; border: 1px solid var(--border); color: var(--text); padding: 2px 6px; border-radius: 3px; font-size: 11px; }
-.panel-body { flex: 1; overflow: auto; background: #111; }
-
-.panel-search {
-  width: 100%; background: #111; border: 1px solid var(--border);
-  color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 11px;
-  margin-bottom: 6px;
-}
-
-/* ============ Project Panel ============ */
-.toolbar-row { display: flex; gap: 6px; padding: 6px; background: #141414; border-bottom: 1px solid var(--border); }
-.toolbar-row input { flex: 1; background: #0a0a0a; border: 1px solid var(--border); color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 11px; }
-#project-list { padding: 8px; }
-.project-item {
-  display: flex; align-items: center; gap: 8px; padding: 6px;
-  border: 1px solid transparent; border-radius: 4px; cursor: pointer;
-}
-.project-item:hover { background: var(--panel-alt); border-color: var(--border); }
-.project-item.selected { background: var(--panel-alt); border-color: var(--accent); }
-.project-thumb {
-  width: 40px; height: 30px; background: #0a0a0a; border-radius: 3px;
-  overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #666;
-}
-.project-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.project-info { flex: 1; min-width: 0; }
-.project-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
-.project-dur { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
-.empty { padding: 16px; color: var(--text-muted); text-align: center; font-size: 12px; }
-
-/* ============ Monitors ============ */
-.monitor-wrap { flex: 1; display: flex; flex-direction: column; position: relative; }
-.video-wrap {
-  flex: 1; position: relative; background: #000; display: flex;
-  align-items: center; justify-content: center; overflow: hidden; margin: 6px;
-}
-#source-video-wrap { aspect-ratio: 16 / 9; }
-#program-video-wrap { aspect-ratio: 16 / 9; }
-video { max-width: 100%; max-height: 100%; display: block; }
-canvas {
-  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-  pointer-events: none; mix-blend-mode: overlay;
-}
-
-.monitor-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
-#source-timecode, #program-timecode {
-  position: absolute; top: 6px; left: 6px;
-  background: rgba(0,0,0,0.8); color: var(--accent);
-  padding: 2px 8px; border-radius: 3px; font-family: monospace; font-size: 12px; z-index: 5;
-}
-#program-playhead, #source-playhead {
-  position: absolute; top: 0; left: 0; width: 2px; height: 100%;
-  background: var(--playhead); pointer-events: none; z-index: 4;
-}
-.marker { position: absolute; top: 6px; width: 16px; height: 16px;
-  background: var(--warning); color: #000; border-radius: 50%;
-  font-size: 9px; font-weight: bold; display: flex; align-items: center; justify-content: center; z-index: 5;
-}
-#source-in-marker { left: 6px; }
-#source-out-marker { left: 28px; }
-
-.transport {
-  height: 34px; background: #141414; border-top: 1px solid var(--border);
-  display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0;
-}
-.t-btn { width: 30px; height: 24px; padding: 0; font-size: 12px; display: flex; align-items: center; justify-content: center; }
-.source-marks {
-  padding: 6px 8px; background: #141414; border-top: 1px solid var(--border);
-  display: flex; gap: 8px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
-}
-.source-marks span { font-family: monospace; }
-.program-info {
-  padding: 4px 8px; background: #141414; border-top: 1px solid var(--border);
-  display: flex; gap: 16px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
-}
-.program-info span { font-family: monospace; color: var(--accent); }
-
-/* ============ Timeline ============ */
-#panel-timeline { flex: 1; min-height: 260px; display: flex; flex-direction: column; }
-.timeline-controls {
-  display: flex; align-items: center; gap: 10px; padding: 4px 8px; background: #141414; border-bottom: 1px solid var(--border); flex-shrink: 0;
-}
-.tl-label { font-size: 11px; color: var(--text-muted); }
-#timeline-zoom { width: 120px; accent-color: var(--accent); }
-#zoom-val { font-family: monospace; color: var(--accent); min-width: 32px; }
-
-.timeline-wrap { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
-
-#timeline-tools {
-  display: flex; gap: 2px; padding: 4px 6px; background: #1a1a1a; border-bottom: 1px solid var(--border); flex-shrink: 0;
-  min-height: 28px; align-items: center;
-}
-.tool-group { display: flex; gap: 1px; }
-.tool {
-  width: 26px; height: 24px; border: 1px solid var(--border); background: var(--tool-bg);
-  color: var(--text); font-size: 11px; font-weight: bold; cursor: pointer; display: flex;
-  align-items: center; justify-content: center;
-}
-.tool:hover { border-color: var(--accent); }
-.tool.selected { background: var(--accent); color: #000; border-color: var(--accent); }
-.tool-divider { width: 1px; height: 16px; background: var(--border); margin: 4px 2px; }
-.tool-btn { width: 26px; height: 24px; padding: 0; font-size: 13px; }
-
-#timeline-canvas-wrap {
-  position: relative; flex: 1;
-  overflow-x: auto; overflow-y: hidden;
-  background: #111; display: flex; flex-direction: column;
-}
-#time-ruler {
-  height: 30px; background: var(--ruler); border-bottom: 1px solid var(--border);
-  flex-shrink: 0; position: relative; z-index: 5;
-}
-#track-header-wrap {
-  width: 60px; flex-shrink: 0; background: #1a1a1a;
-  border-right: 1px solid var(--border); position: relative; z-index: 5;
-}
-#track-headers { display: flex; flex-direction: column; }
-.track-row {
-  display: flex; align-items: center; justify-content: space-between;
-  height: 32px; padding: 0 4px; border-bottom: 1px solid var(--border);
-  font-size: 10px; color: var(--text-muted);
-}
-.track-row.video { background: var(--track-video); }
-.track-row.audio { background: var(--track-audio); }
-.track-lock, .track-eye { font-size: 10px; opacity: 0.6; cursor: pointer; }
-.track-eye:hover, .track-lock:hover { opacity: 1; }
-
-#timeline-scroll {
-  position: relative; flex: 1; overflow-x: auto; overflow-y: hidden;
-}
-#timeline-canvas {
-  display: block;
-  background-image:
-    linear-gradient(var(--border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border) 1px, transparent 1px);
-  background-size: 100% 32px, 80px 100%;
-}
-#timeline-playhead {
-  position: absolute; top: 30px; bottom: 0; width: 2px;
-  background: var(--playhead); left: 0; z-index: 20; pointer-events: none;
-}
-#timeline-markers { position: absolute; top: 30px; bottom: 0; left: 0; right: 0; pointer-events: none; }
-
-#timeline-bottom {
-  height: 24px; background: #111; border-top: 1px solid var(--border);
-  padding: 4px 8px; font-size: 11px; color: var(--text-muted); flex-shrink: 0;
-}
-
-/* Clip rendering on canvas is done via JS, but we style hover via canvas interaction */
-
-/* ============ Right Panels ============ */
-.effect-category {
-  font-size: 10px; font-weight: 700; color: var(--text-muted);
-  padding: 6px 8px 2px; text-transform: uppercase; letter-spacing: 0.5px;
-}
-.effect-item {
-  padding: 6px 8px; font-size: 11px; cursor: pointer;
-  border-bottom: 1px solid #1a1a1a;
-}
-.effect-item:hover { background: var(--panel-alt); color: var(--accent); }
-
-.inspector-section { margin-bottom: 10px; padding: 8px; }
-.field-row { margin-bottom: 8px; }
-.field-row label {
-  display: block; font-size: 10px; color: var(--text-muted);
-  margin-bottom: 3px; font-weight: 600;
-}
-.field-row input, .field-row select {
-  width: 100%; background: #0a0a0a; border: 1px solid var(--border);
-  color: var(--text); padding: 3px 6px; border-radius: 3px; font-size: 11px;
-}
-.two-inputs { display: flex; gap: 6px; }
-.two-inputs input { flex: 1; }
-input[type="range"] { accent-color: var(--accent); height: 6px; }
-
-/* ============ Dialogs ============ */
-dialog {
-  border: none; border-radius: 6px; padding: 0;
-  background: var(--panel); color: var(--text);
-  box-shadow: 0 10px 40px rgba(0,0,0,0.7);
-  max-width: 520px; width: 90vw;
-}
-.dialog-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 14px; border-bottom: 1px solid var(--border);
-}
-.dialog-header h3 { font-size: 14px; font-weight: 600; }
-.close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 20px; line-height: 1; padding: 0 6px; cursor: pointer; }
-.close-btn:hover { color: var(--text); }
-.dialog-body { padding: 14px; }
-.dialog-footer {
-  display: flex; justify-content: flex-end; gap: 8px;
-  padding: 10px 14px; border-top: 1px solid var(--border);
-}
-.btn-primary { background: var(--accent-dim); color: #000; border-color: var(--accent-dim); font-weight: 600; padding: 6px 14px; }
-.btn-primary:hover { background: var(--accent); }
-.btn-secondary { padding: 6px 14px; }
-.field-row { margin-bottom: 10px; }
-.progress-label { font-size: 11px; margin-bottom: 6px; color: var(--text-muted); }
-.progress-bar { height: 8px; background: #0a0a0a; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
-#export-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s; }
-
-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-table td { padding: 6px 4px; border-bottom: 1px solid #222; }
-table td:first-child { color: var(--text-muted); width: 30%; text-align: right; }
-
-/* Scrollbar */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: #111; }
-::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #555; }
-
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* Clip overlay indicators */
-.clip-badge {
-  position: absolute; top: 4px; right: 4px;
-  font-size: 8px; padding: 1px 4px; border-radius: 2px;
-  background: rgba(0,209,178,0.9); color: #000;
-}
-
-EMBED_CSS_STYLE_CSS
 
 # --- launcher (opens index.html in the default browser) ---
 cat > "$BIN_DIR/temu-premiere" << "LAUNCHER_EOF"
 #!/bin/bash
-# Launch Temu Premiere v1.0.1 in the default browser
+# Launch Temu Premiere v1.0.2 in the default browser
 APP_HTML="$HOME/.local/share/temu-premiere/index.html"
 if command -v xdg-open >/dev/null 2>&1; then
     xdg-open "$APP_HTML"
@@ -2286,7 +2284,7 @@ chmod +x "$BIN_DIR/temu-premiere"
 cat > "$DESKTOP_DIR/temu-premiere.desktop" << "DESKTOP_EOF"
 [Desktop Entry]
 Name=Temu Premiere
-Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.0.1
+Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.0.2
 Exec=$HOME/.local/bin/temu-premiere
 Icon=$HOME/.local/share/temu-premiere/assets/icon-512.png
 Terminal=false
@@ -2304,4 +2302,6 @@ echo "==> Installation complete!"
 echo "==> Run:  temu-premiere"
 echo "==> Or find \"Temu Premiere\" in your app menu"
 echo ""
+
+# Launch automatically
 "$BIN_DIR/temu-premiere" &
