@@ -33,18 +33,44 @@ python3 -m http.server 8080 --directory src
 
 No build step, no Node, no GPU required.
 
-## Desktop installers (via GitHub Actions)
+## One-file Linux installer (one per version)
 
-The release workflow builds:
-- Linux: `.AppImage` + `.deb`
-- Windows: NSIS `.exe`
+Every release ships a single self-contained installer:
 
-Available on the [Releases](https://github.com/jmkoller21-blip/temu-abobe-premire/releases) page.
+```bash
+wget https://github.com/jmkoller21-blip/temu-abobe-premire/raw/master/install-temu-premiere.sh
+chmod +x install-temu-premiere.sh
+./install-temu-premiere.sh
+```
+
+It embeds the full `src/` app for that version, installs to
+`~/.local/share/temu-premiere`, creates `~/.local/bin/temu-premiere`
+and an app-menu entry, then launches the default browser. Nothing else
+to install — works on 2GB RAM / Intel Celeron, no Node or GPU needed.
+
+### Releasing a new version
+
+1. Bump `version` in `package.json` (e.g. `1.0.0` → `1.0.1`).
+2. Regenerate the installer so it embeds that version's `src/` files:
+   ```bash
+   ./scripts/make-installer.sh
+   ```
+3. Commit, tag, and push:
+   ```bash
+   git add install-temu-premiere.sh package.json
+   git commit -m "chore: regenerate installer for vX.Y.Z"
+   git tag vX.Y.Z && git push --tags
+   ```
+
+The GitHub Actions release workflow (`.github/workflows/release.yml`)
+still builds `.AppImage` + `.deb` (Linux) and NSIS `.exe` (Windows) on
+tags and uploads them to the [Releases](https://github.com/jmkoller21-blip/temu-abobe-premire/releases) page.
 
 ## Project layout
 ```
 src/          # editor web app (HTML/CSS/JS, no build step)
-install-temu-premiere.sh   # one-file self-contained Linux installer
+scripts/      # make-installer.sh — builds the 1-file Linux installer
+install-temu-premiere.sh   # one-file self-contained Linux installer (generated)
 electron/     # Electron wrapper (desktop app)
 .github/      # release build workflow
 replica/      # Replica skill recon map + feature matrix
