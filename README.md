@@ -30,9 +30,16 @@ No build step, no Node, no GPU required.
 Every release ships a single self-contained installer:
 
 ```bash
+# Download it (do NOT open it in the browser — use wget/curl):
 wget https://github.com/jmkoller21-blip/temu-abobe-premire/raw/master/install-temu-premiere.sh
+
+# Make it executable and run it:
 chmod +x install-temu-premiere.sh
 ./install-temu-premiere.sh
+
+# If chmod is not available or the file still opens in a text editor,
+# run it directly with bash instead:
+bash install-temu-premiere.sh
 ```
 
 It embeds the full `src/` app for that version, installs to

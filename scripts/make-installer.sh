@@ -49,8 +49,13 @@ mapfile -t RELS < <(cd "$SRC" && find . -type f | sort)
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
 #  Version: ${VERSION}
-#  Download this file, run:  chmod +x install-temu-premiere.sh
-#  ./install-temu-premiere.sh
+#
+#  IMPORTANT: If you downloaded this via the GitHub website it may
+#  open in a text editor instead of running. To fix that:
+#    Option A: chmod +x install-temu-premiere.sh && ./install-temu-premiere.sh
+#    Option B: bash install-temu-premiere.sh        (no exec bit needed)
+#
+#  Then it installs to ~/.local/share/temu-premiere and launches the app.
 #  Nothing else needed — works on 2GB RAM / Intel Celeron.
 # ============================================================
 set -euo pipefail
