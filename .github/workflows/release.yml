@@ -23,7 +23,7 @@ jobs:
         run: npm install
 
       - name: Build Linux installers (AppImage + deb)
-        run: npx electron-builder --linux AppImage deb --publish never
+        run: npx electron-builder --linux --publish never
 
       - name: Get version
         id: version
