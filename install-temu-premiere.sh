@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
-#  Version: 1.1.2
+#  Version: 1.1.3
 #
 #  IMPORTANT: If you downloaded this via the GitHub website it may
 #  open in a text editor instead of running. To fix that:
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 APP_NAME="temu-premiere"
-APP_VERSION="1.1.2"
+APP_VERSION="1.1.3"
 APP_DIR="$HOME/.local/share/$APP_NAME"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
@@ -2827,7 +2827,7 @@ EMBED_MANIFEST_JSON
 # --- launcher (opens index.html in the default browser) ---
 cat > "$BIN_DIR/temu-premiere" << "LAUNCHER_EOF"
 #!/bin/bash
-# Launch Temu Premiere v1.1.2 in the default browser
+# Launch Temu Premiere v1.1.3 in the default browser
 APP_HTML="$HOME/.local/share/temu-premiere/index.html"
 if command -v xdg-open >/dev/null 2>&1; then
     xdg-open "$APP_HTML"
@@ -2848,7 +2848,7 @@ chmod +x "$BIN_DIR/temu-premiere"
 cat > "$DESKTOP_DIR/temu-premiere.desktop" << "DESKTOP_EOF"
 [Desktop Entry]
 Name=Temu Premiere
-Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.1.2
+Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.1.3
 Exec=$HOME/.local/bin/temu-premiere
 Icon=$HOME/.local/share/temu-premiere/assets/icon-512.png
 Terminal=false
