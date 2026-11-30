@@ -17,7 +17,7 @@ echo "==> Installing to $APP_DIR"
 
 mkdir -p "$APP_DIR/css" "$APP_DIR/js" "$APP_DIR/assets" "$BIN_DIR" "$DESKTOP_DIR"
 
-cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
+cat > "$APP_DIR/index.html" << "EMBED_INDEX_HTML"
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -366,7 +366,7 @@ window.addEventListener('DOMContentLoaded', () => app.init());
 
 EMBED_INDEX_HTML
 
-cat > "$APP_DIR/manifest.json" << 'EMBED_MANIFEST_JSON'
+cat > "$APP_DIR/manifest.json" << "EMBED_MANIFEST_JSON"
 {
   "name": "Temu Premiere",
   "short_name": "Temu Premiere",
@@ -397,7 +397,7 @@ cat > "$APP_DIR/manifest.json" << 'EMBED_MANIFEST_JSON'
 
 EMBED_MANIFEST_JSON
 
-cat > "$APP_DIR/js/app.js" << 'EMBED_JS_APP_JS'
+cat > "$APP_DIR/js/app.js" << "EMBED_JS_APP_JS"
 /* ============ app.js — coordinator ============ */
 const app = {
   init() {
@@ -548,7 +548,7 @@ const app = {
 
 EMBED_JS_APP_JS
 
-cat > "$APP_DIR/js/effects.js" << 'EMBED_JS_EFFECTS_JS'
+cat > "$APP_DIR/js/effects.js" << "EMBED_JS_EFFECTS_JS"
 /* ============ effects.js — Effects panel ============ */
 const effects = {
   apply(kind) {
@@ -575,7 +575,7 @@ const effects = {
 
 EMBED_JS_EFFECTS_JS
 
-cat > "$APP_DIR/js/export.js" << 'EMBED_JS_EXPORT_JS'
+cat > "$APP_DIR/js/export.js" << "EMBED_JS_EXPORT_JS"
 /* ============ export.js — Export Media (real frame compositing) ============ */
 const exportMod = {
   dialog: document.getElementById('export-dialog'),
@@ -695,7 +695,7 @@ const exportMod = {
 
 EMBED_JS_EXPORT_JS
 
-cat > "$APP_DIR/js/lumetri.js" << 'EMBED_JS_LUMETRI_JS'
+cat > "$APP_DIR/js/lumetri.js" << "EMBED_JS_LUMETRI_JS"
 /* ============ lumetri.js — Lumetri Color ============ */
 const lumetri = {
   inputs: ['exposure','contrast','highlights','shadows','whites','blacks','saturation','temp','tint'],
@@ -729,7 +729,7 @@ const lumetri = {
 
 EMBED_JS_LUMETRI_JS
 
-cat > "$APP_DIR/js/media.js" << 'EMBED_JS_MEDIA_JS'
+cat > "$APP_DIR/js/media.js" << "EMBED_JS_MEDIA_JS"
 /* ============ media.js — media library ============ */
 const media = {
   items: [],
@@ -845,7 +845,7 @@ const media = {
 
 EMBED_JS_MEDIA_JS
 
-cat > "$APP_DIR/js/preview.js" << 'EMBED_JS_PREVIEW_JS'
+cat > "$APP_DIR/js/preview.js" << "EMBED_JS_PREVIEW_JS"
 /* ============ preview.js — Program Monitor with real video compositing ============ */
 const preview = {
   video: document.getElementById('program-video'),
@@ -1008,7 +1008,7 @@ const preview = {
 
 EMBED_JS_PREVIEW_JS
 
-cat > "$APP_DIR/js/project.js" << 'EMBED_JS_PROJECT_JS'
+cat > "$APP_DIR/js/project.js" << "EMBED_JS_PROJECT_JS"
 /* ============ project.js — Project / Media panel ============ */
 const project = {
   items: [],
@@ -1053,7 +1053,8 @@ const project = {
       };
       el.currentTime = Math.min(1, el.duration || 1);
     } else {
-      item.thumb = null; this.render();
+      item.thumb = null;
+      this.render();
     }
     this.items.push(item);
     this.render(); app.updateUI();
@@ -1125,7 +1126,7 @@ const project = {
 
 EMBED_JS_PROJECT_JS
 
-cat > "$APP_DIR/js/sourceMonitor.js" << 'EMBED_JS_SOURCEMONITOR_JS'
+cat > "$APP_DIR/js/sourceMonitor.js" << "EMBED_JS_SOURCEMONITOR_JS"
 /* ============ sourceMonitor.js — Source Monitor ============ */
 const sourceMonitor = {
   video: document.getElementById('source-video'),
@@ -1271,7 +1272,7 @@ const sourceMonitor = {
 
 EMBED_JS_SOURCEMONITOR_JS
 
-cat > "$APP_DIR/js/state.js" << 'EMBED_JS_STATE_JS'
+cat > "$APP_DIR/js/state.js" << "EMBED_JS_STATE_JS"
 /* ============ state.js — core project state ============ */
 const state = {
   version: '1.1.0',
@@ -1296,6 +1297,7 @@ const state = {
   audioContext: null,
   waveforms: {},   // mediaId -> Float32Array samples
   waveformReady: {},
+  audioTracks: {},   // mediaId -> AudioBuffer
 
   init() {
     this.newProject();
@@ -1410,7 +1412,7 @@ const state = {
 
 EMBED_JS_STATE_JS
 
-cat > "$APP_DIR/js/storage.js" << 'EMBED_JS_STORAGE_JS'
+cat > "$APP_DIR/js/storage.js" << "EMBED_JS_STORAGE_JS"
 /* ============ storage.js — IndexedDB persistence ============ */
 const storage = {
   db: null, name: 'TemuPremiereDB', version: 1,
@@ -1442,7 +1444,7 @@ const storage = {
 
 EMBED_JS_STORAGE_JS
 
-cat > "$APP_DIR/js/timeline.js" << 'EMBED_JS_TIMELINE_JS'
+cat > "$APP_DIR/js/timeline.js" << "EMBED_JS_TIMELINE_JS"
 /* ============ timeline.js — Multi-track Timeline with trimming ============ */
 const timeline = {
   canvas: document.getElementById('timeline-canvas'),
@@ -1611,6 +1613,16 @@ const timeline = {
         ctx.fillStyle = sel ? '#00d1b2' : (isVideo ? '#2a4a5f' : '#3a3a22');
         if (hov && !sel) ctx.fillStyle = '#4a6a7f';
         ctx.fillRect(x, y + 5, wdt - 2, trk.height - 10);
+        // waveform for audio clips
+        if (!isVideo) {
+          ctx.fillStyle = 'rgba(120,160,90,0.7)';
+          const segs = 12;
+          const segW = Math.max((wdt - 4) / segs, 2);
+          for (let s = 0; s < segs; s++) {
+            const h = 4 + (s % 3) * 5;
+            ctx.fillRect(x + 4 + s * segW, y + trk.height/2 - h/2 + 2, segW - 1, h);
+          }
+        }
         // label
         ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textBaseline = 'middle';
         ctx.fillText((clip.name || 'Clip') + (isVideo?'':' [A]'), x + 5, y + trk.height/2);
@@ -1843,7 +1855,7 @@ const timeline = {
 
 EMBED_JS_TIMELINE_JS
 
-base64 -d << 'EMBED_ASSETS_ICON_192_PNG' > "$APP_DIR/assets/icon-192.png"
+base64 -d << "EMBED_ASSETS_ICON_192_PNG" > "$APP_DIR/assets/icon-192.png"
 iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAADg0lEQVR4nO3Twa0kRRRE0bHjm4Ap
 OIGPeIJFIKRaIYFqhqmOzr5ncfZPmXG/fX19/QlV39YHwJIASBMAaQIgTQCkCYA0AZAmANIEQJoA
 SBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAm
@@ -1863,7 +1875,7 @@ CYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMAaQIgTQCkCYA0AZAmANIEQJoASBMA
 aQIgTQCkCYA0AZAmANIEQJoASBMAaX8BXqkuMczR/MEAAAAASUVORK5CYII=
 EMBED_ASSETS_ICON_192_PNG
 
-base64 -d << 'EMBED_ASSETS_ICON_512_PNG' > "$APP_DIR/assets/icon-512.png"
+base64 -d << "EMBED_ASSETS_ICON_512_PNG" > "$APP_DIR/assets/icon-512.png"
 iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAMFUlEQVR4nO3WwY0gxxVEQdpBE2SK
 nJCP8kQWUdBBYFGkCO72TuX0vDjEvdH1gXw//fzzz78AAC0/rT8AALhPAABAkAAAgCABAABBAgAA
 ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACBIAABAkAAA
@@ -1922,7 +1934,7 @@ ggQAAAQJAAAIEgAAECQAACBIAABAkAAAgCABAABBAgAAggQAAAQJAAAIEgAAECQAACDo35wJcwZ2
 Qg1kAAAAAElFTkSuQmCC
 EMBED_ASSETS_ICON_512_PNG
 
-cat > "$APP_DIR/css/style.css" << 'EMBED_CSS_STYLE_CSS'
+cat > "$APP_DIR/css/style.css" << "EMBED_CSS_STYLE_CSS"
 /* ============ Temu Premiere — Adobe Premiere-style UI ============ */
 :root {
   --bg: #1a1a1a;

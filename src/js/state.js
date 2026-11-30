@@ -22,6 +22,7 @@ const state = {
   audioContext: null,
   waveforms: {},   // mediaId -> Float32Array samples
   waveformReady: {},
+  audioTracks: {},   // mediaId -> AudioBuffer
 
   init() {
     this.newProject();

@@ -42,7 +42,8 @@ const project = {
       };
       el.currentTime = Math.min(1, el.duration || 1);
     } else {
-      item.thumb = null; this.render();
+      item.thumb = null;
+      this.render();
     }
     this.items.push(item);
     this.render(); app.updateUI();

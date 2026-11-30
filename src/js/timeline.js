@@ -166,6 +166,16 @@ const timeline = {
         ctx.fillStyle = sel ? '#00d1b2' : (isVideo ? '#2a4a5f' : '#3a3a22');
         if (hov && !sel) ctx.fillStyle = '#4a6a7f';
         ctx.fillRect(x, y + 5, wdt - 2, trk.height - 10);
+        // waveform for audio clips
+        if (!isVideo) {
+          ctx.fillStyle = 'rgba(120,160,90,0.7)';
+          const segs = 12;
+          const segW = Math.max((wdt - 4) / segs, 2);
+          for (let s = 0; s < segs; s++) {
+            const h = 4 + (s % 3) * 5;
+            ctx.fillRect(x + 4 + s * segW, y + trk.height/2 - h/2 + 2, segW - 1, h);
+          }
+        }
         // label
         ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textBaseline = 'middle';
         ctx.fillText((clip.name || 'Clip') + (isVideo?'':' [A]'), x + 5, y + trk.height/2);
