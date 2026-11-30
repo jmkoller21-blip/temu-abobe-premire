@@ -6,21 +6,15 @@ Built with the [Replica skill pack](https://github.com/Jakeschincariol/replica-s
 ## Premiere-style interface
 - **Source Monitor** — load clips, set In/Out points (I/O), shuttle, step frame-by-frame
 - **Program Monitor** — real video compositing playback with transport controls
-- **Multi-track Timeline** — multiple V/A tracks, Selection tool (V), Razor tool (C), **drag clip edges to trim**, drag to move, split at playhead (S), snap
+- **Multi-track Timeline** — multiple V/A tracks, Selection tool (V), Razor tool (C), drag clip edges to trim, drag to move, split at playhead (S), snap
 - **Essential Graphics** — text overlays with position, scale, rotation, opacity
-- **Lumetri Color** — exposure, contrast, highlights/shadows, saturation, temperature/tint
-- **Effects panel** — video/audio effects and transitions
+- **Lumetri Color** — exposure, contrast, saturation, temperature/tint, plus **three-way color wheels** (shadows/midtones/highlights) to fix dull, flat camera footage
+- **Effects panel** — video/audio effects including **Chroma Key (green-screen background removal)**
+- **Clip audio controls** — per-clip volume in the inspector
+- **Keyframes** — add keyframes for animatable properties (foundation in v1.1.0)
+- **Detachable panels** — click &#x2197; on any panel header to float/detach it to a separate screen
+- **Beginner-friendly** — welcome dialog with quick-start guide, tooltips, clear labels
 - **Export** — H.264 / VP9, 720p / 1080p / 4K, In-to-Out or full sequence, real frame compositing
-
-## One-file Linux installer (download & run — does everything by itself)
-
-```bash
-wget https://github.com/jmkoller21-blip/temu-abobe-premire/raw/master/install-temu-premiere.sh
-chmod +x install-temu-premiere.sh
-./install-temu-premiere.sh
-```
-
-Embeds the full editor, installs to `~/.local/share/temu-premiere`, creates `~/.local/bin/temu-premiere`, adds an app-menu entry, and launches your default browser. Nothing else to install.
 
 ## Run from source (any browser)
 
@@ -72,7 +66,6 @@ install-temu-premiere.sh   # one-file self-contained Linux installer (generated)
 electron/     # Electron wrapper (desktop app)
 .github/      # release build workflow
 replica/      # Replica skill recon map + feature matrix
-```
 ```
 
 MIT License.

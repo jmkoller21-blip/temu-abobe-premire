@@ -147,9 +147,19 @@ const preview = {
       }
     }
 
-    // Lumetri filter
+    // Lumetri filter (sliders)
     const f = lumetri.currentFilter();
     this.canvas.style.filter = f || 'none';
+
+    // Color wheels (three-way) applied via pixel manipulation
+    if (lumetri.hasWheels()) {
+      lumetri.applyWheels(this.ctx, w, h);
+    }
+
+    // Chroma key / background removal
+    if (clip && clip.effects && clip.effects.chroma) {
+      effects.chromaKey(this.ctx, w, h, clip);
+    }
 
     this.curTimeText();
   },

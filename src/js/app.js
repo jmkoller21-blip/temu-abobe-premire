@@ -78,6 +78,68 @@ const app = {
   closeAbout() { document.getElementById('about-dialog').close(); },
   showShortcuts() { document.getElementById('shortcuts-dialog').showModal(); },
   closeShortcuts() { document.getElementById('shortcuts-dialog').close(); },
+
+  showWelcome() {
+    if (localStorage.getItem('temuWelcomeShown') === '1') return;
+    const d = document.getElementById('welcome-dialog');
+    if (d) d.showModal();
+  },
+  closeWelcome() {
+    localStorage.setItem('temuWelcomeShown', '1');
+    const d = document.getElementById('welcome-dialog');
+    if (d) d.close();
+  },
+
+  /* Float / detach a panel so it can be moved to a separate screen */
+  floatState: {},
+  toggleFloat(panelId) {
+    const el = document.getElementById(panelId);
+    if (!el) return;
+    const isFloating = this.floatState[panelId];
+    this.floatState[panelId] = !isFloating;
+    if (!isFloating) {
+      el.classList.add('floating');
+      el.style.position = 'fixed';
+      el.style.left = '100px';
+      el.style.top = '100px';
+      el.style.zIndex = '1000';
+      el.style.width = el.offsetWidth + 'px';
+      el.style.height = el.offsetHeight + 'px';
+      this.makeDraggable(el);
+    } else {
+      el.classList.remove('floating');
+      el.style.position = '';
+      el.style.left = '';
+      el.style.top = '';
+      el.style.zIndex = '';
+      el.style.width = '';
+      el.style.height = '';
+    }
+    this.updateAll();
+  },
+
+  makeDraggable(el) {
+    if (el._draggable) return;
+    el._draggable = true;
+    const header = el.querySelector('.panel-header');
+    if (!header) return;
+    let startX, startY, startLeft, startTop;
+    header.addEventListener('mousedown', (e) => {
+      if (!el.classList.contains('floating')) return;
+      startX = e.clientX; startY = e.clientY;
+      startLeft = el.offsetLeft; startTop = el.offsetTop;
+      const onMove = (ev) => {
+        el.style.left = (startLeft + ev.clientX - startX) + 'px';
+        el.style.top = (startTop + ev.clientY - startY) + 'px';
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  },
   setWorkspace(ws) {
     document.querySelectorAll('menuitem[label^="Workspace:"]').forEach(m => m.classList.remove('active'));
     // simple: hide/show right panels

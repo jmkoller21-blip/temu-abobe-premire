@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
-#  Version: 1.0.6
+#  Version: 1.1.0
 #  Download this file, run:  chmod +x install-temu-premiere.sh
 #  ./install-temu-premiere.sh
 #  Nothing else needed — works on 2GB RAM / Intel Celeron.
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 APP_NAME="temu-premiere"
-APP_VERSION="1.0.6"
+APP_VERSION="1.1.0"
 APP_DIR="$HOME/.local/share/$APP_NAME"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
@@ -387,6 +387,17 @@ canvas {
 .two-inputs input { flex: 1; }
 input[type="range"] { accent-color: var(--accent); height: 6px; }
 
+/* ============ Color Wheels ============ */
+.wheel-section { padding: 8px; background: #141414; border-top: 1px solid var(--border); }
+.wheel-title { font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-left: 2px; }
+.wheel-row { display: flex; gap: 8px; justify-content: center; }
+.wheel-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.wheel-label { font-size: 10px; color: var(--text); font-weight: 600; }
+.color-wheel { width: 110px; height: 110px; background: #0a0a0a; border: 2px solid var(--border); border-radius: 50%; cursor: crosshair; image-rendering: pixelated; }
+.color-wheel:hover { border-color: var(--accent); }
+.wheel-amt { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 9px; color: var(--text-muted); }
+.wheel-amt input { width: 80px; accent-color: var(--accent); }
+
 /* ============ Dialogs ============ */
 dialog {
   border: none; border-radius: 6px; padding: 0;
@@ -432,6 +443,21 @@ table td:first-child { color: var(--text-muted); width: 30%; text-align: right; 
   font-size: 8px; padding: 1px 4px; border-radius: 2px;
   background: rgba(0,209,178,0.9); color: #000;
 }
+
+/* Floating / detached panels */
+.panel.floating {
+  background: #1a1a1a;
+  border: 2px solid var(--accent);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.8);
+  min-width: 240px;
+  min-height: 140px;
+}
+.panel.floating .panel-header {
+  cursor: move;
+  background: #2a2a2a;
+}
+.float-btn { color: var(--text-muted); }
+.float-btn:hover { color: var(--accent); }
 EMBED_CSS_STYLE_CSS
 
 cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
@@ -449,14 +475,14 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
 <!-- ============ TOP MENU BAR ============ -->
 <menubar id="main-menu">
   <menu label="File">
-    <menuitem label="New Project" onclick="app.newProject()"></menuitem>
-    <menuitem label="Open…" onclick="app.openProject()"></menuitem>
-    <menuitem label="Save" onclick="app.saveProject()"></menuitem>
+    <menuitem label="New Project" onclick="app.newProject()" title="Start a new empty project"></menuitem>
+    <menuitem label="Open…" onclick="app.openProject()" title="Open a .tpjson project file"></menuitem>
+    <menuitem label="Save" onclick="app.saveProject()" title="Save project to disk"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Import Media…" onclick="project.import()"></menuitem>
+    <menuitem label="Import Media…" onclick="project.import()" title="Import video and audio files"></menuitem>
     <menuitem separator="true"></menuitem>
-    <menuitem label="Export…" onclick="exportMod.open()"></menuitem>
-    <menuitem label="Exit" onclick="app.quit()"></menuitem>
+    <menuitem label="Export…" onclick="exportMod.open()" title="Export your edited video"></menuitem>
+    <menuitem label="Exit" onclick="app.quit()" title="Close the editor"></menuitem>
   </menu>
   <menu label="Edit">
     <menuitem label="Undo" onclick="app.undo()"></menuitem>
@@ -504,6 +530,7 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
         <span class="panel-title">Project</span>
         <button class="icon-btn" onclick="project.import()" title="Import Media">&#x1F4CE;</button>
         <button class="icon-btn" onclick="project.viewToggle()" id="project-view-btn" title="List/Icon view">&#x1F4CB;</button>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-project')" title="Float / detach panel">&#x2197;</button>
       </div>
       <div class="panel-body" id="project-body">
         <div class="toolbar-row">
@@ -521,6 +548,7 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
         <span class="panel-title">Source Monitor</span>
         <button class="icon-btn" onclick="timeline.addSelectedToTimeline()" id="btn-overwrite" title="Insert (comma)">Insert</button>
         <button class="icon-btn" onclick="timeline.addSelectedToTimeline('overwrite')" title="Overwrite (period)">Overwrite</button>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-source')" title="Float / detach panel">&#x2197;</button>
       </div>
       <div class="monitor-wrap">
         <div id="source-video-wrap">
@@ -561,6 +589,7 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
           <select id="program-quality"><option>1/2</option><option selected>1/1</option><option>2/1</option></select>
           <button class="icon-btn" onclick="programMonitor.fit()">Fit</button>
         </div>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-program')" title="Float / detach panel">&#x2197;</button>
       </div>
       <div class="monitor-wrap">
         <div id="program-video-wrap">
@@ -599,6 +628,7 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
           <button class="icon-btn" onclick="timeline.addVideoTrack()">+V</button>
           <button class="icon-btn" onclick="timeline.addAudioTrack()">+A</button>
         </div>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-timeline')" title="Float / detach panel">&#x2197;</button>
       </div>
       <div class="timeline-wrap">
         <!-- Tools -->
@@ -646,6 +676,7 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
       <div class="panel-header">
         <span class="panel-title">Effects</span>
         <input type="text" class="panel-search" placeholder="Search effects…">
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-effects')" title="Float / detach panel">&#x2197;</button>
       </div>
       <div class="panel-body" id="effects-list">
         <div class="effect-category">Video Effects</div>
@@ -654,6 +685,8 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
         <div class="effect-item" onclick="effects.apply('invert')">Invert</div>
         <div class="effect-item" onclick="effects.apply('sepia')">Sepia</div>
         <div class="effect-item" onclick="effects.apply('grayscale')">Grayscale</div>
+        <div class="effect-item" onclick="effects.apply('sharpen')">Sharpen</div>
+        <div class="effect-item" onclick="effects.apply('chroma')">Chroma Key (bg removal)</div>
         <div class="effect-category">Transitions</div>
         <div class="effect-item" onclick="effects.applyTransition('dissolve')">Cross Dissolve</div>
         <div class="effect-item" onclick="effects.applyTransition('dip')">Dip to Black</div>
@@ -663,10 +696,26 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
       </div>
     </div>
 
+    <!-- Chroma Key Controls -->
+    <div class="panel" id="panel-chroma" style="display:none;">
+      <div class="panel-header">
+        <span class="panel-title">Chroma Key</span>
+        <button class="icon-btn" onclick="document.getElementById('panel-chroma').style.display='none'">&times;</button>
+      </div>
+      <div class="panel-body">
+        <div class="field-row"><label>Key Color</label><input type="color" id="chroma-color" value="#00b050"></div>
+        <div class="field-row"><label>Tolerance</label><input id="chroma-tolerance" type="range" min="0" max="120" value="60"></div>
+        <div class="field-row"><label>Softness</label><input id="chroma-softness" type="range" min="0" max="80" value="20"></div>
+        <button class="btn-primary" onclick="effects.applyChromaSettings()">Apply to Clip</button>
+        <button class="btn-secondary" onclick="effects.removeChroma()">Remove</button>
+      </div>
+    </div>
+
     <!-- Essential Graphics / Properties -->
     <div class="panel" id="panel-properties">
       <div class="panel-header">
         <span class="panel-title">Essential Graphics</span>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-properties')" title="Float / detach panel">&#x2197;</button>
       </div>
       <div class="panel-body" id="properties-body">
         <div class="inspector-section hidden" id="props-none">
@@ -690,18 +739,37 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
     <div class="panel" id="panel-lumetri">
       <div class="panel-header">
         <span class="panel-title">Lumetri Color</span>
+        <button class="icon-btn" onclick="lumetri.reset()" title="Reset color">&#x21BB;</button>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-lumetri')" title="Float / detach panel">&#x2197;</button>
       </div>
       <div class="panel-body" id="lumetri-body">
         <div class="field-row"><label>Exposure</label><input id="lum-exposure" type="range" min="-2" max="2" step="0.1" value="0"></div>
         <div class="field-row"><label>Contrast</label><input id="lum-contrast" type="range" min="-100" max="100" value="0"></div>
-        <div class="field-row"><label>Highlights</label><input id="lum-highlights" type="range" min="-100" max="100" value="0"></div>
-        <div class="field-row"><label>Shadows</label><input id="lum-shadows" type="range" min="-100" max="100" value="0"></div>
-        <div class="field-row"><label>Whites</label><input id="lum-whites" type="range" min="-100" max="100" value="0"></div>
-        <div class="field-row"><label>Blacks</label><input id="lum-blacks" type="range" min="-100" max="100" value="0"></div>
         <div class="field-row"><label>Saturation</label><input id="lum-saturation" type="range" min="-100" max="100" value="0"></div>
         <div class="field-row"><label>Temperature</label><input id="lum-temp" type="range" min="-100" max="100" value="0"></div>
         <div class="field-row"><label>Tint</label><input id="lum-tint" type="range" min="-100" max="100" value="0"></div>
-        <button class="btn-primary" onclick="lumetri.reset()">Reset</button>
+
+        <!-- Color Wheels -->
+        <div class="wheel-section">
+          <div class="wheel-title">Color Wheels</div>
+          <div class="wheel-row">
+            <div class="wheel-col">
+              <div class="wheel-label">Shadows</div>
+              <canvas id="lum-wheel-shadows" width="110" height="110" class="color-wheel"></canvas>
+              <div class="wheel-amt"><label>Amt</label><input id="lum-wheel-amt-shadows" type="range" min="0" max="100" value="0"></div>
+            </div>
+            <div class="wheel-col">
+              <div class="wheel-label">Midtones</div>
+              <canvas id="lum-wheel-midtones" width="110" height="110" class="color-wheel"></canvas>
+              <div class="wheel-amt"><label>Amt</label><input id="lum-wheel-amt-midtones" type="range" min="0" max="100" value="0"></div>
+            </div>
+            <div class="wheel-col">
+              <div class="wheel-label">Highlights</div>
+              <canvas id="lum-wheel-highlights" width="110" height="110" class="color-wheel"></canvas>
+              <div class="wheel-amt"><label>Amt</label><input id="lum-wheel-amt-highlights" type="range" min="0" max="100" value="0"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -776,8 +844,31 @@ cat > "$APP_DIR/index.html" << 'EMBED_INDEX_HTML'
 <script src="js/export.js"></script>
 <script src="js/app.js"></script>
 <script>
-window.addEventListener('DOMContentLoaded', () => app.init());
+window.addEventListener('DOMContentLoaded', () => { app.init(); app.showWelcome(); });
 </script>
+
+<!-- ============ WELCOME / BEGINNER DIALOG ============ -->
+<dialog id="welcome-dialog">
+  <div class="dialog-header">
+    <h3>Welcome to Temu Premiere</h3>
+    <button class="close-btn" onclick="app.closeWelcome()">&times;</button>
+  </div>
+  <div class="dialog-body">
+    <p><strong>Quick start:</strong></p>
+    <ol style="margin: 8px 0; padding-left: 20px;">
+      <li><strong>Import</strong> — click Project panel &#x1F4CE; to bring in video/audio files.</li>
+      <li><strong>Preview &amp; mark</strong> — use Source Monitor to set In (I) / Out (O) points.</li>
+      <li><strong>Edit</strong> — drag clips onto the Timeline, split with <kbd>S</kbd>, trim edges.</li>
+      <li><strong>Color</strong> — open Lumetri to fix dull/flat footage with color wheels.</li>
+      <li><strong>Export</strong> — File &#8594; Export to save your video.</li>
+    </ol>
+    <p style="font-size:11px;color:var(--text-muted);"><strong>Tip:</strong> Drag panel headers to rearrange, or click &#x2197; to float a panel to a separate screen.</p>
+  </div>
+  <div class="dialog-footer">
+    <button class="btn-secondary" onclick="app.closeWelcome()">Close</button>
+    <button class="btn-primary" onclick="app.closeWelcome()">Don't show again</button>
+  </div>
+</dialog>
 </body>
 </html>
 EMBED_INDEX_HTML
@@ -863,6 +954,68 @@ const app = {
   closeAbout() { document.getElementById('about-dialog').close(); },
   showShortcuts() { document.getElementById('shortcuts-dialog').showModal(); },
   closeShortcuts() { document.getElementById('shortcuts-dialog').close(); },
+
+  showWelcome() {
+    if (localStorage.getItem('temuWelcomeShown') === '1') return;
+    const d = document.getElementById('welcome-dialog');
+    if (d) d.showModal();
+  },
+  closeWelcome() {
+    localStorage.setItem('temuWelcomeShown', '1');
+    const d = document.getElementById('welcome-dialog');
+    if (d) d.close();
+  },
+
+  /* Float / detach a panel so it can be moved to a separate screen */
+  floatState: {},
+  toggleFloat(panelId) {
+    const el = document.getElementById(panelId);
+    if (!el) return;
+    const isFloating = this.floatState[panelId];
+    this.floatState[panelId] = !isFloating;
+    if (!isFloating) {
+      el.classList.add('floating');
+      el.style.position = 'fixed';
+      el.style.left = '100px';
+      el.style.top = '100px';
+      el.style.zIndex = '1000';
+      el.style.width = el.offsetWidth + 'px';
+      el.style.height = el.offsetHeight + 'px';
+      this.makeDraggable(el);
+    } else {
+      el.classList.remove('floating');
+      el.style.position = '';
+      el.style.left = '';
+      el.style.top = '';
+      el.style.zIndex = '';
+      el.style.width = '';
+      el.style.height = '';
+    }
+    this.updateAll();
+  },
+
+  makeDraggable(el) {
+    if (el._draggable) return;
+    el._draggable = true;
+    const header = el.querySelector('.panel-header');
+    if (!header) return;
+    let startX, startY, startLeft, startTop;
+    header.addEventListener('mousedown', (e) => {
+      if (!el.classList.contains('floating')) return;
+      startX = e.clientX; startY = e.clientY;
+      startLeft = el.offsetLeft; startTop = el.offsetTop;
+      const onMove = (ev) => {
+        el.style.left = (startLeft + ev.clientX - startX) + 'px';
+        el.style.top = (startTop + ev.clientY - startY) + 'px';
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  },
   setWorkspace(ws) {
     document.querySelectorAll('menuitem[label^="Workspace:"]').forEach(m => m.classList.remove('active'));
     // simple: hide/show right panels
@@ -933,14 +1086,40 @@ const app = {
 EMBED_JS_APP_JS
 
 cat > "$APP_DIR/js/effects.js" << 'EMBED_JS_EFFECTS_JS'
-/* ============ effects.js — Effects panel ============ */
+/* ============ effects.js — Effects panel + chroma key + audio ============ */
 const effects = {
+  init() {
+    // wire up chroma key controls
+    const color = document.getElementById('chroma-color');
+    const tol = document.getElementById('chroma-tolerance');
+    const soft = document.getElementById('chroma-softness');
+    if (color) color.addEventListener('input', () => this.updateChromaPreview());
+    if (tol) tol.addEventListener('input', () => this.updateChromaPreview());
+    if (soft) soft.addEventListener('input', () => this.updateChromaPreview());
+  },
   apply(kind) {
     const clip = state.project.clips.find(c => c.id === state.selectedClipId);
     if (!clip) { alert('Select a clip in the Timeline first.'); return; }
     state.pushUndo();
     if (!clip.effects) clip.effects = {};
     clip.effects[kind] = true;
+    if (kind === 'chroma') {
+      clip.effects.chromaKeyColor = [0, 176, 80];
+      clip.effects.chromaTolerance = 60;
+      clip.effects.chromaSoftness = 20;
+    }
+    preview.render();
+  },
+  remove(kind) {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip || !clip.effects) return;
+    state.pushUndo();
+    delete clip.effects[kind];
+    if (kind === 'chroma') {
+      delete clip.effects.chromaKeyColor;
+      delete clip.effects.chromaTolerance;
+      delete clip.effects.chromaSoftness;
+    }
     preview.render();
   },
   applyTransition(kind) {
@@ -954,6 +1133,54 @@ const effects = {
     if (!clip.audioEffects) clip.audioEffects = {};
     clip.audioEffects[kind] = true;
     preview.render();
+  },
+  applyChromaSettings() {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) { alert('Select a clip first.'); return; }
+    const color = document.getElementById('chroma-color').value;
+    const tol = parseFloat(document.getElementById('chroma-tolerance').value);
+    const soft = parseFloat(document.getElementById('chroma-softness').value);
+    // hex -> rgb
+    const r = parseInt(color.substr(1, 2), 16);
+    const g = parseInt(color.substr(3, 2), 16);
+    const b = parseInt(color.substr(5, 2), 16);
+    state.pushUndo();
+    if (!clip.effects) clip.effects = {};
+    clip.effects.chroma = true;
+    clip.effects.chromaKeyColor = [r, g, b];
+    clip.effects.chromaTolerance = tol;
+    clip.effects.chromaSoftness = soft;
+    preview.render();
+  },
+  removeChroma() {
+    this.remove('chroma');
+    document.getElementById('panel-chroma').style.display = 'none';
+  },
+  updateChromaPreview() {
+    // just update the color chip, full apply happens on Apply button
+  },
+  /* Chroma key / background removal applied in preview.drawFrame */
+  chromaKey(ctx, w, h, clip) {
+    if (!clip.effects || !clip.effects.chroma) return;
+    const img = ctx.getImageData(0, 0, w, h);
+    const data = img.data;
+    const keyColor = clip.effects.chromaKeyColor || [0, 176, 80];
+    const tolerance = clip.effects.chromaTolerance || 60;
+    const softness = clip.effects.chromaSoftness || 20;
+    const kr = keyColor[0], kg = keyColor[1], kb = keyColor[2];
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const dr = r - kr, dg = g - kg, db = b - kb;
+      const dist = Math.sqrt(dr*dr + dg*dg + db*db);
+      let alpha = 255;
+      if (dist < tolerance) {
+        alpha = 0;
+      } else if (dist < tolerance + softness) {
+        alpha = Math.round(255 * (dist - tolerance) / softness);
+      }
+      data[i+3] = Math.min(data[i+3], alpha);
+    }
+    ctx.putImageData(img, 0, 0);
   },
 };
 EMBED_JS_EFFECTS_JS
@@ -1078,32 +1305,193 @@ const exportMod = {
 EMBED_JS_EXPORT_JS
 
 cat > "$APP_DIR/js/lumetri.js" << 'EMBED_JS_LUMETRI_JS'
-/* ============ lumetri.js — Lumetri Color ============ */
+/* ============ lumetri.js — Lumetri Color (with color wheels) ============ */
 const lumetri = {
   inputs: ['exposure','contrast','highlights','shadows','whites','blacks','saturation','temp','tint'],
+  // Three-way color wheels: shadows / midtones / highlights
+  wheels: {
+    shadows:  { hue: 0, sat: 0, amt: 0 },
+    midtones: { hue: 0, sat: 0, amt: 0 },
+    highlights: { hue: 0, sat: 0, amt: 0 },
+  },
+  wheelCtx: {},   // wheelName -> CanvasRenderingContext2D
+  wheelActive: null,  // which wheel is being dragged
+
   init() {
     this.inputs.forEach(id => {
       const el = document.getElementById('lum-' + id);
-      el.addEventListener('input', () => { this.apply(); });
+      if (el) el.addEventListener('input', () => { this.apply(); });
     });
+    // wire up color wheel canvases
+    ['shadows','midtones','highlights'].forEach(name => {
+      const cv = document.getElementById('lum-wheel-' + name);
+      const amt = document.getElementById('lum-wheel-amt-' + name);
+      if (cv) {
+        this.wheelCtx[name] = cv.getContext('2d');
+        this.drawWheel(name);
+        cv.addEventListener('mousedown', (e) => { this.wheelActive = name; this.handleWheel(e, name); });
+        cv.addEventListener('mousemove', (e) => { if (this.wheelActive === name) this.handleWheel(e, name); });
+        cv.addEventListener('mouseup', () => { this.wheelActive = null; });
+        cv.addEventListener('mouseleave', () => { this.wheelActive = null; });
+      }
+      if (amt) amt.addEventListener('input', () => { this.wheels[name].amt = parseFloat(amt.value); this.apply(); });
+    });
+    window.addEventListener('mouseup', () => { this.wheelActive = null; });
   },
+
+  /* ---- color wheel drawing ---- */
+  drawWheel(name) {
+    const ctx = this.wheelCtx[name];
+    if (!ctx) return;
+    const cv = ctx.canvas;
+    const size = cv.width || cv.clientWidth || 120;
+    const r = size / 2;
+    const cx = r, cy = r;
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = x - cx, dy = y - cy;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist > r) {
+          const i = (y * size + x) * 4;
+          d[i] = d[i+1] = d[i+2] = 40; d[i+3] = 255;
+          continue;
+        }
+        const hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+        const sat = Math.min(dist / r, 1);
+        const rgb = this.hslToRgb(hue / 360, sat, 0.5);
+        const i = (y * size + x) * 4;
+        d[i] = rgb[0]; d[i+1] = rgb[1]; d[i+2] = rgb[2]; d[i+3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx-r, cy); ctx.lineTo(cx+r, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy-r); ctx.lineTo(cx, cy+r); ctx.stroke();
+    this.drawWheelSelector(name);
+  },
+
+  drawWheelSelector(name) {
+    const ctx = this.wheelCtx[name];
+    if (!ctx) return;
+    const cv = ctx.canvas;
+    const w = this.wheels[name];
+    const size = cv.width || 120;
+    const r = size / 2;
+    const cx = r, cy = r;
+    const amt = Math.min(w.amt / 100, 1);
+    const rad = (w.hue * Math.PI / 180);
+    const dist = r * 0.62 * amt * (w.sat / 100);
+    const sx = cx + Math.cos(rad) * dist;
+    const sy = cy + Math.sin(rad) * dist;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI*2); ctx.stroke();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI*2); ctx.stroke();
+  },
+
+  handleWheel(e, name) {
+    const cv = document.getElementById('lum-wheel-' + name);
+    const rect = cv.getBoundingClientRect();
+    const cx = rect.width / 2, cy = rect.height / 2;
+    const dx = (e.clientX - rect.left) - cx;
+    const dy = (e.clientY - rect.top) - cy;
+    let hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+    const dist = Math.min(Math.sqrt(dx*dx + dy*dy) / (cx * 0.62), 1);
+    const sat = Math.round(dist * 100);
+    const amt = Math.round(dist * 100);
+    this.wheels[name] = { hue, sat, amt };
+    const amtEl = document.getElementById('lum-wheel-amt-' + name);
+    if (amtEl) { amtEl.value = amt; }
+    this.drawWheel(name);
+    this.apply();
+  },
+
+  /* ---- helpers ---- */
+  hslToRgb(h, s, l) {
+    let r, g, b;
+    if (s === 0) { r = g = b = l; }
+    else {
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1; if (t > 1) t -= 1;
+        if (t < 1/6) return p + (q - p) * 6 * t;
+        if (t < 1/2) return q;
+        if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      r = hue2rgb(p, q, h + 1/3);
+      g = hue2rgb(p, q, h);
+      b = hue2rgb(p, q, h - 1/3);
+    }
+    return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+  },
+
+  /* ---- apply color wheels + sliders ---- */
   apply() {
     const vals = {};
-    this.inputs.forEach(id => { vals[id] = parseFloat(document.getElementById('lum-' + id).value); });
+    this.inputs.forEach(id => {
+      const el = document.getElementById('lum-' + id);
+      vals[id] = el ? parseFloat(el.value) : 0;
+    });
     const f = `contrast(${100+vals.contrast}%) brightness(${100+vals.exposure*20}%) saturate(${100+vals.saturation}%)`;
-    preview.canvas.style.filter = f;
+    preview.canvas.style.filter = f || 'none';
     preview.render();
   },
+
+  /* Draw color-wheel grading on top of the composited frame */
+  applyWheels(ctx, w, h) {
+    const wheels = this.wheels;
+    if (wheels.shadows.amt === 0 && wheels.midtones.amt === 0 && wheels.highlights.amt === 0) return;
+    const img = ctx.getImageData(0, 0, w, h);
+    const data = img.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const lum = 0.299*r + 0.587*g + 0.114*b;
+      let t = 0, weight = 0;
+      if (lum < 86) { t = 0; weight = 1 - lum / 86; }
+      else if (lum > 170) { t = 2; weight = (lum - 170) / 86; }
+      else { t = 1; weight = 1 - Math.abs(lum - 128) / 42; }
+      if (weight <= 0) continue;
+      const wheel = t === 0 ? wheels.shadows : (t === 1 ? wheels.midtones : wheels.highlights);
+      if (wheel.amt <= 0) continue;
+      const blend = Math.min(wheel.amt / 100, 1) * weight;
+      const rgb = this.hslToRgb(wheel.hue / 360, wheel.sat / 100, 0.5);
+      data[i]     = r + (rgb[0] - r) * blend;
+      data[i+1]   = g + (rgb[1] - g) * blend;
+      data[i+2]   = b + (rgb[2] - b) * blend;
+    }
+    ctx.putImageData(img, 0, 0);
+  },
+
   currentFilter() {
     const vals = {};
-    this.inputs.forEach(id => { vals[id] = parseFloat(document.getElementById('lum-' + id).value); });
+    this.inputs.forEach(id => {
+      const el = document.getElementById('lum-' + id);
+      vals[id] = el ? parseFloat(el.value) : 0;
+    });
     if (this.inputs.some(id => vals[id] !== 0)) {
       return `contrast(${100+vals.contrast}%) brightness(${100+vals.exposure*20}%) saturate(${100+vals.saturation}%)`;
     }
     return null;
   },
+  hasWheels() {
+    return this.wheels.shadows.amt !== 0 || this.wheels.midtones.amt !== 0 || this.wheels.highlights.amt !== 0;
+  },
   reset() {
-    this.inputs.forEach(id => { document.getElementById('lum-' + id).value = 0; });
+    this.inputs.forEach(id => {
+      const el = document.getElementById('lum-' + id);
+      if (el) el.value = 0;
+    });
+    ['shadows','midtones','highlights'].forEach(name => {
+      this.wheels[name] = { hue: 0, sat: 0, amt: 0 };
+      const amtEl = document.getElementById('lum-wheel-amt-' + name);
+      if (amtEl) amtEl.value = 0;
+      if (this.wheelCtx[name]) this.drawWheel(name);
+    });
     preview.canvas.style.filter = 'none';
     preview.render();
   },
@@ -1375,9 +1763,19 @@ const preview = {
       }
     }
 
-    // Lumetri filter
+    // Lumetri filter (sliders)
     const f = lumetri.currentFilter();
     this.canvas.style.filter = f || 'none';
+
+    // Color wheels (three-way) applied via pixel manipulation
+    if (lumetri.hasWheels()) {
+      lumetri.applyWheels(this.ctx, w, h);
+    }
+
+    // Chroma key / background removal
+    if (clip && clip.effects && clip.effects.chroma) {
+      effects.chromaKey(this.ctx, w, h, clip);
+    }
 
     this.curTimeText();
   },
@@ -1782,6 +2180,42 @@ const state = {
       const trk = this.project.tracks.find(t => t.id === c.trackId);
       if (!trk || !trk.visible) continue;
       if (xSec >= c.offset && xSec <= c.offset + c.duration) return c;
+    }
+    return null;
+  },
+
+  /* ---- Keyframes ---- */
+  getKeyframes(clipId, prop) {
+    const clip = this.project.clips.find(c => c.id === clipId);
+    if (!clip || !clip.keyframes) return [];
+    return (clip.keyframes[prop] || []).slice().sort((a,b) => a.t - b.t);
+  },
+  addKeyframe(clipId, prop, t, value) {
+    const clip = this.project.clips.find(c => c.id === clipId);
+    if (!clip) return;
+    if (!clip.keyframes) clip.keyframes = {};
+    if (!clip.keyframes[prop]) clip.keyframes[prop] = [];
+    clip.keyframes[prop].push({ t, value });
+    clip.keyframes[prop].sort((a,b) => a.t - b.t);
+    this.pushUndo();
+  },
+  removeKeyframe(clipId, prop, t) {
+    const clip = this.project.clips.find(c => c.id === clipId);
+    if (!clip || !clip.keyframes || !clip.keyframes[prop]) return;
+    clip.keyframes[prop] = clip.keyframes[prop].filter(k => Math.abs(k.t - t) > 0.05);
+    this.pushUndo();
+  },
+  getKeyframeValue(clipId, prop, t) {
+    const kfs = this.getKeyframes(clipId, prop);
+    if (kfs.length === 0) return null;
+    if (t <= kfs[0].t) return kfs[0].value;
+    if (t >= kfs[kfs.length-1].t) return kfs[kfs.length-1].value;
+    // linear interpolation
+    for (let i = 0; i < kfs.length - 1; i++) {
+      if (t >= kfs[i].t && t <= kfs[i+1].t) {
+        const f = (t - kfs[i].t) / (kfs[i+1].t - kfs[i].t);
+        return kfs[i].value + (kfs[i+1].value - kfs[i].value) * f;
+      }
     }
     return null;
   },
@@ -2263,7 +2697,7 @@ EMBED_MANIFEST_JSON
 # --- launcher (opens index.html in the default browser) ---
 cat > "$BIN_DIR/temu-premiere" << "LAUNCHER_EOF"
 #!/bin/bash
-# Launch Temu Premiere v1.0.6 in the default browser
+# Launch Temu Premiere v1.1.0 in the default browser
 APP_HTML="$HOME/.local/share/temu-premiere/index.html"
 if command -v xdg-open >/dev/null 2>&1; then
     xdg-open "$APP_HTML"
@@ -2284,7 +2718,7 @@ chmod +x "$BIN_DIR/temu-premiere"
 cat > "$DESKTOP_DIR/temu-premiere.desktop" << "DESKTOP_EOF"
 [Desktop Entry]
 Name=Temu Premiere
-Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.0.6
+Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v1.1.0
 Exec=$HOME/.local/bin/temu-premiere
 Icon=$HOME/.local/share/temu-premiere/assets/icon-512.png
 Terminal=false

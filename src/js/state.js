@@ -133,4 +133,40 @@ const state = {
     }
     return null;
   },
+
+  /* ---- Keyframes ---- */
+  getKeyframes(clipId, prop) {
+    const clip = this.project.clips.find(c => c.id === clipId);
+    if (!clip || !clip.keyframes) return [];
+    return (clip.keyframes[prop] || []).slice().sort((a,b) => a.t - b.t);
+  },
+  addKeyframe(clipId, prop, t, value) {
+    const clip = this.project.clips.find(c => c.id === clipId);
+    if (!clip) return;
+    if (!clip.keyframes) clip.keyframes = {};
+    if (!clip.keyframes[prop]) clip.keyframes[prop] = [];
+    clip.keyframes[prop].push({ t, value });
+    clip.keyframes[prop].sort((a,b) => a.t - b.t);
+    this.pushUndo();
+  },
+  removeKeyframe(clipId, prop, t) {
+    const clip = this.project.clips.find(c => c.id === clipId);
+    if (!clip || !clip.keyframes || !clip.keyframes[prop]) return;
+    clip.keyframes[prop] = clip.keyframes[prop].filter(k => Math.abs(k.t - t) > 0.05);
+    this.pushUndo();
+  },
+  getKeyframeValue(clipId, prop, t) {
+    const kfs = this.getKeyframes(clipId, prop);
+    if (kfs.length === 0) return null;
+    if (t <= kfs[0].t) return kfs[0].value;
+    if (t >= kfs[kfs.length-1].t) return kfs[kfs.length-1].value;
+    // linear interpolation
+    for (let i = 0; i < kfs.length - 1; i++) {
+      if (t >= kfs[i].t && t <= kfs[i+1].t) {
+        const f = (t - kfs[i].t) / (kfs[i+1].t - kfs[i].t);
+        return kfs[i].value + (kfs[i+1].value - kfs[i].value) * f;
+      }
+    }
+    return null;
+  },
 };
