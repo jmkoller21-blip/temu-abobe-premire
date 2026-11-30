@@ -1,4 +1,4 @@
-/* ============ preview.js — Program Monitor ============ */
+/* ============ preview.js — Program Monitor with real video compositing ============ */
 const preview = {
   video: document.getElementById('program-video'),
   canvas: document.getElementById('program-canvas'),
@@ -6,7 +6,7 @@ const preview = {
   timecode: document.getElementById('program-timecode'),
   playhead: document.getElementById('program-playhead'),
   scrub: document.getElementById('program-scrub'),
-  raf: null, isPlayingFlag: false,
+  raf: null, isPlayingFlag: false, lastT: -1,
 
   init() {
     this.video.addEventListener('loadedmetadata', () => {
@@ -15,7 +15,7 @@ const preview = {
     });
     this.video.addEventListener('timeupdate', () => {
       this.curTimeText(); this.scrub.value = this.video.currentTime;
-      this.renderPlayhead(); this.drawText();
+      this.renderPlayhead();
     });
     this.video.addEventListener('ended', () => {
       this.isPlayingFlag = false;
@@ -37,17 +37,27 @@ const preview = {
     if (this.video.paused) {
       this.video.play().catch(() => {});
       this.isPlayingFlag = true;
+      this.loopFrame();
     } else {
       this.video.pause(); this.isPlayingFlag = false;
+      cancelAnimationFrame(this.raf);
     }
     app.updateUI();
   },
+  loopFrame() {
+    if (!this.isPlayingFlag) return;
+    state.playheadSec = this.video.currentTime;
+    this.drawFrame(state.playheadSec);
+    this.raf = requestAnimationFrame(() => this.loopFrame());
+  },
   isPlaying() { return this.isPlayingFlag; },
-  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; app.updateUI(); },
+  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; cancelAnimationFrame(this.raf); app.updateUI(); },
   seek(t) {
     t = Math.max(0, Math.min(t, this.video.duration || 0));
     this.video.currentTime = t;
-    this.renderPlayhead(); this.drawText();
+    state.playheadSec = t;
+    this.renderPlayhead();
+    this.drawFrame(t);
   },
   stepBack() { this.seek(this.video.currentTime - 1/state.fps); },
   stepFwd() { this.seek(this.video.currentTime + 1/state.fps); },
@@ -55,6 +65,7 @@ const preview = {
     this.video.playbackRate = dir;
     this.video.play().catch(() => {});
     this.isPlayingFlag = true;
+    this.loopFrame();
     app.updateUI();
     setTimeout(() => { this.video.playbackRate = 1; }, 400);
   },
@@ -70,34 +81,79 @@ const preview = {
   curTimeText() {
     this.timecode.textContent = state.fmt(this.video.currentTime);
   },
-  drawText() {
+
+  /* Real compositing: find topmost video clip at time t, seek its source, draw to canvas */
+  drawFrame(t) {
     const ctx = this.ctx;
-    const w = this.canvas.width = this.video.videoWidth || this.canvas.parentElement.clientWidth;
-    const h = this.canvas.height = this.video.videoHeight || this.canvas.parentElement.clientHeight;
+    const wrap = this.canvas.parentElement;
+    const w = this.canvas.width = wrap.clientWidth || 960;
+    const h = this.canvas.height = wrap.clientHeight || 540;
     ctx.clearRect(0, 0, w, h);
-    const t = state.playheadSec;
-    state.project.clips.forEach(clip => {
-      if (clip.trackKind !== 'video') return;
-      if (t < clip.offset || t >= clip.offset + clip.duration) return;
-      if (!clip.text) return;
-      const localT = t - clip.offset + clip.start;
-      ctx.save();
-      ctx.translate(w/2, h/2);
-      ctx.rotate((clip.rotation || 0) * Math.PI / 180);
-      ctx.scale(clip.scale/100, clip.scale/100);
-      ctx.font = 'bold 40px sans-serif';
-      ctx.fillStyle = clip.textColor || '#ffffff';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
-      ctx.fillText(clip.text, clip.x || 0, clip.y || 0);
-      ctx.restore();
-    });
-    // Lumetri color filter applied via CSS filter on canvas
+
+    const clip = state.topVideoClipAt(t);
+    if (!clip) {
+      ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#444'; ctx.font = '16px sans-serif'; ctx.textAlign='center';
+      ctx.fillText('No clip at playhead', w/2, h/2);
+      this.curTimeText();
+      return;
+    }
+
+    const media = project.items.find(m => m.id === clip.mediaId);
+    if (!media) {
+      ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0,0,w,h);
+      ctx.fillStyle = '#622'; ctx.font = '16px sans-serif'; ctx.textAlign='center';
+      ctx.fillText('Media file missing', w/2, h/2);
+      return;
+    }
+
+    // Create a hidden video element for this clip (reuse cache)
+    let clipVid = preview._clipVideos && preview._clipVideos[clip.mediaId];
+    if (!clipVid) {
+      clipVid = document.createElement('video');
+      clipVid.muted = true; clipVid.playsinline = true;
+      if (!preview._clipVideos) preview._clipVideos = {};
+      preview._clipVideos[clip.mediaId] = clipVid;
+    }
+    clipVid.src = media.url;
+
+    const localT = t - clip.offset + clip.start;
+    if (localT >= 0 && localT <= (media.duration || 0)) {
+      clipVid.currentTime = localT;
+    }
+
+    // Draw current frame (may be blank until video seeks - that's OK, next frame draws)
+    if (clipVid.readyState >= 1 && clipVid.videoWidth) {
+      const cw = clipVid.videoWidth, ch = clipVid.videoHeight;
+      const scale = clip.scale / 100;
+      const drawW = cw * scale, drawH = ch * scale;
+      const dx = w/2 + (clip.x||0) - drawW/2;
+      const dy = h/2 + (clip.y||0) - drawH/2;
+      ctx.globalAlpha = (clip.opacity||100)/100;
+      ctx.drawImage(clipVid, dx, dy, drawW, drawH);
+      ctx.globalAlpha = 1;
+
+      // Text overlay
+      if (clip.text) {
+        ctx.save();
+        ctx.translate(w/2 + (clip.x||0), h/2 + (clip.y||0));
+        ctx.rotate((clip.rotation||0) * Math.PI/180);
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillStyle = clip.textColor || '#ffffff';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
+        ctx.fillText(clip.text, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    // Lumetri filter
     const f = lumetri.currentFilter();
-    if (f) this.canvas.style.filter = f;
-    else this.canvas.style.filter = 'none';
+    this.canvas.style.filter = f || 'none';
+
+    this.curTimeText();
   },
-  render() { this.drawText(); },
+
+  render() { this.drawFrame(state.playheadSec); },
   fit() {},
-  renderRange() { /* placeholder */ },
 };

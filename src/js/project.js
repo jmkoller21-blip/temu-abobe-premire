@@ -42,7 +42,8 @@ const project = {
       };
       el.currentTime = Math.min(1, el.duration || 1);
     } else {
-      item.thumb = null; this.render();
+      item.thumb = null;
+      this.render();
     }
     this.items.push(item);
     this.render(); app.updateUI();
@@ -77,7 +78,7 @@ const project = {
         state.selectClip(item.id);
         sourceMonitor.load(item.url);
       };
-      div.ondblclick = () => timeline.addClip(item);
+      div.ondblclick = () => timeline.addClipAt(item, state.playheadSec);
       const dur = state.fmtShort(item.duration);
       const size = this.fmtSize(item.size);
       if (this.viewMode === 'list') {

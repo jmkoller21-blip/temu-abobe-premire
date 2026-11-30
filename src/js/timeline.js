@@ -1,4 +1,4 @@
-/* ============ timeline.js — Multi-track Timeline ============ */
+/* ============ timeline.js — Multi-track Timeline with trimming ============ */
 const timeline = {
   canvas: document.getElementById('timeline-canvas'),
   ctx: document.getElementById('timeline-canvas').getContext('2d'),
@@ -9,8 +9,9 @@ const timeline = {
   markersEl: document.getElementById('timeline-markers'),
   zoomSlider: document.getElementById('timeline-zoom'),
   zoomVal: document.getElementById('zoom-val'),
-  dragging: null,  // {type:'move'|'trim'|'razor'|'scroll', clipId, startX, startSec, offsetX}
+  dragging: null,   // {type:'move'|'trimL'|'trimR'|'razor', clipId, startX, startSec, ...}
   hoverClip: null,
+  hoverEdge: null,  // 'l'|'r'|null
   lastRenderTime: 0,
 
   init() {
@@ -24,14 +25,8 @@ const timeline = {
     this.zoomSlider.addEventListener('input', (e) => {
       state.zoom = parseInt(e.target.value);
       this.zoomVal.textContent = state.zoom + '%';
-      this.drawRuler(); this.draw();
+      this.drawRuler(); this.drawTrackHeaders(); this.draw();
     });
-    document.getElementById('zoom-slider').addEventListener('input', (e) => {
-      state.zoom = parseInt(e.target.value);
-      this.zoomVal.textContent = state.zoom + '%';
-      this.drawRuler(); this.draw();
-    });
-    // keyboard
     window.addEventListener('keydown', (e) => {
       if (e.key.toLowerCase() === 'v') { e.preventDefault(); this.setTool('selection'); }
       if (e.key.toLowerCase() === 'c') { e.preventDefault(); this.setTool('razor'); }
@@ -40,6 +35,7 @@ const timeline = {
       if (e.key === 'S') { e.preventDefault(); this.splitAtPlayhead(); }
     });
     this.drawRuler();
+    this.drawTrackHeaders();
     this.draw();
   },
 
@@ -58,14 +54,14 @@ const timeline = {
   addVideoTrack() {
     state.pushUndo();
     const n = (state.project.tracks.filter(t=>t.kind==='video').length) + 1;
-    state.project.tracks.push({ id: 'v'+n, kind:'video', name:'V'+n, locked:false, visible:true, height:32 });
-    this.drawRuler(); this.draw();
+    state.project.tracks.push({ id: 'v'+n, kind:'video', name:'V'+n, locked:false, visible:true, height:32, targeted:false });
+    this.drawRuler(); this.drawTrackHeaders(); this.draw();
   },
   addAudioTrack() {
     state.pushUndo();
     const n = (state.project.tracks.filter(t=>t.kind==='audio').length) + 1;
-    state.project.tracks.push({ id: 'a'+n, kind:'audio', name:'A'+n, locked:false, visible:true, height:32 });
-    this.drawRuler(); this.draw();
+    state.project.tracks.push({ id: 'a'+n, kind:'audio', name:'A'+n, locked:false, visible:true, height:32, targeted:false });
+    this.drawRuler(); this.drawTrackHeaders(); this.draw();
   },
 
   drawRuler() {
@@ -73,7 +69,6 @@ const timeline = {
     const px = state.pxPerSecCalc;
     const wrap = this.wrap;
     ruler.style.width = Math.max(wrap.clientWidth, this.totalDuration() * px + 200) + 'px';
-    // clear and redraw tick marks via CSS gradient is in CSS; we just size it
     ruler.innerHTML = '';
     const step = px >= 160 ? 1 : (px >= 80 ? 5 : 10);
     const startSec = Math.floor(wrap.scrollLeft / px / step) * step;
@@ -83,8 +78,7 @@ const timeline = {
       const div = document.createElement('div');
       div.style.position = 'absolute';
       div.style.left = (s * px) + 'px';
-      div.style.width = '1px';
-      div.style.top = '0'; div.style.bottom = '0';
+      div.style.width = '1px'; div.style.top = '0'; div.style.bottom = '0';
       div.style.borderLeft = '1px solid #444';
       frag.appendChild(div);
       const lab = document.createElement('div');
@@ -106,6 +100,27 @@ const timeline = {
     return max || 10;
   },
 
+  drawTrackHeaders() {
+    const trackH = state.trackHeight;
+    this.trackHeader.innerHTML = '';
+    let y = 30;
+    state.project.tracks.forEach(trk => {
+      if (!trk.visible) { y += trk.height; return; }
+      const row = document.createElement('div');
+      row.className = 'track-row ' + trk.kind;
+      row.style.height = trk.height + 'px';
+      row.style.top = y + 'px';
+      row.innerHTML = `
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;padding-left:6px;">${trk.name}</span>
+        ${trk.targeted ? '<span style="color:#00d1b2;">&#x25B6;</span>' : '<span style="color:#666;">&#x25B6;</span>'}
+        <span class="track-eye" title="Toggle visibility">&#x1F441;</span>
+        <span class="track-lock" title="Lock track">&#x1F512;</span>
+      `;
+      this.trackHeader.appendChild(row);
+      y += trk.height;
+    });
+  },
+
   draw() {
     const now = performance.now();
     if (now - this.lastRenderTime < 16 && !this.dragging) return;
@@ -115,21 +130,20 @@ const timeline = {
     const wrap = this.wrap;
     const px = state.pxPerSecCalc;
     const trackH = state.trackHeight;
-    const headerW = 60;
     const rulerH = 30;
 
     const dur = this.totalDuration();
+    let contentH = rulerH;
+    state.project.tracks.forEach(t => { if (t.visible) contentH += t.height; });
+    contentH += 10;
     const contentW = Math.max(wrap.clientWidth, dur * px + 200);
-    const contentH = rulerH + (state.project.tracks.reduce((sum,t)=>sum+(t.visible?t.height:0),0)) + 10;
     this.canvas.width = contentW;
     this.canvas.height = contentH;
     this.wrap.style.height = contentH + 'px';
-    // scroll width
     this.wrap.style.width = Math.max(wrap.clientWidth, contentW) + 'px';
 
     ctx.clearRect(0, 0, contentW, contentH);
 
-    // draw clips per track
     let y = rulerH;
     state.project.tracks.forEach(trk => {
       if (!trk.visible) { y += trk.height; return; }
@@ -137,69 +151,67 @@ const timeline = {
       trackClips.forEach(clip => {
         const x = clip.offset * px;
         const wdt = Math.max(clip.duration * px, 6);
-        const isVideo = trk.kind === 'video';
+        const isVideo = clip.trackKind === 'video';
         const sel = clip.id === state.selectedClipId;
         const hov = clip.id === this.hoverClip;
-        ctx.fillStyle = sel ? varSelected() : (isVideo ? '#2a4a5f' : '#3a3a22');
-        if (hov) ctx.fillStyle = '#4a6a7f';
+        // edge detect for trim cursor
+        let edge = null;
+        if (state.tool === 'selection' && hov) {
+          const rx = this.wrap.scrollLeft + (eX => eX)(0); // placeholder
+          const leftDist = Math.abs(x - (this._mouseX||0));
+          const rightDist = Math.abs((x+wdt) - (this._mouseX||0));
+          if (leftDist < 8) edge = 'l';
+          else if (rightDist < 8) edge = 'r';
+        }
+        ctx.fillStyle = sel ? '#00d1b2' : (isVideo ? '#2a4a5f' : '#3a3a22');
+        if (hov && !sel) ctx.fillStyle = '#4a6a7f';
         ctx.fillRect(x, y + 5, wdt - 2, trk.height - 10);
+        // waveform for audio clips
+        if (!isVideo) {
+          ctx.fillStyle = 'rgba(120,160,90,0.7)';
+          const segs = 12;
+          const segW = Math.max((wdt - 4) / segs, 2);
+          for (let s = 0; s < segs; s++) {
+            const h = 4 + (s % 3) * 5;
+            ctx.fillRect(x + 4 + s * segW, y + trk.height/2 - h/2 + 2, segW - 1, h);
+          }
+        }
         // label
         ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.textBaseline = 'middle';
-        ctx.fillText(clip.name || 'Clip', x + 5, y + trk.height/2);
-        // selected border
+        ctx.fillText((clip.name || 'Clip') + (isVideo?'':' [A]'), x + 5, y + trk.height/2);
         if (sel) {
           ctx.strokeStyle = '#00d1b2'; ctx.lineWidth = 2;
           ctx.strokeRect(x, y + 5, wdt - 2, trk.height - 10);
+          // trim handles
+          ctx.fillStyle = '#00d1b2';
+          ctx.fillRect(x-3, y+5, 6, trk.height-10);
+          ctx.fillRect(x+wdt-3, y+5, 6, trk.height-10);
         }
-        // duration badge
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.font = '10px sans-serif';
-        ctx.fillText(state.fmtShort(clip.duration), x + wdt - 30, y + trk.height - 6);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.font = '10px sans-serif';
+        ctx.fillText(state.fmtShort(clip.duration), x + wdt - 34, y + trk.height - 6);
       });
       y += trk.height;
     });
 
-    // playhead
     const pxPos = state.playheadSec * px;
     this.playheadEl.style.left = pxPos + 'px';
     this.playheadEl.style.top = rulerH + 'px';
     this.playheadEl.style.height = (contentH - rulerH) + 'px';
     this.playheadEl.style.display = 'block';
 
-    // markers (in/out on timeline)
     this.markersEl.innerHTML = '';
     if (state.inPoint != null) {
       const d = document.createElement('div');
       d.style.position='absolute'; d.style.left=(state.inPoint*px)+'px'; d.style.top=rulerH+'px';
-      d.style.bottom='0'; d.style.width='2px'; d.style.background='#ffb300'; d.style.zIndex=15;
+      d.style.bottom='0'; d.style.width='3px'; d.style.background='#ffb300'; d.style.zIndex=15;
       this.markersEl.appendChild(d);
     }
     if (state.outPoint != null) {
       const d = document.createElement('div');
       d.style.position='absolute'; d.style.left=(state.outPoint*px)+'px'; d.style.top=rulerH+'px';
-      d.style.bottom='0'; d.style.width='2px'; d.style.background='#ffb300'; d.style.zIndex=15;
+      d.style.bottom='0'; d.style.width='3px'; d.style.background='#ffb300'; d.style.zIndex=15;
       this.markersEl.appendChild(d);
     }
-
-    // track headers
-    this.drawTrackHeaders(rulerH);
-  },
-  drawTrackHeaders(rulerH) {
-    const trackH = state.trackHeight;
-    this.trackHeader.innerHTML = '';
-    let y = rulerH;
-    state.project.tracks.forEach(trk => {
-      if (!trk.visible) { y += trk.height; return; }
-      const row = document.createElement('div');
-      row.className = 'track-row ' + trk.kind;
-      row.style.height = trk.height + 'px';
-      row.innerHTML = `
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${trk.name}</span>
-        <span class="track-eye" title="Toggle visibility">&#x1F441;</span>
-        <span class="track-lock" title="Lock track">&#x1F512;</span>
-      `;
-      this.trackHeader.appendChild(row);
-      y += trk.height;
-    });
   },
 
   /* ----- interaction ----- */
@@ -207,11 +219,11 @@ const timeline = {
     if (e.target !== this.canvas && e.target !== this.wrap && e.target !== this.ruler) return;
     const rect = this.canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
-    const y = (e.clientY - rect.top) + (this.wrap.scrollTop || 0);
+    const y = (e.clientY - rect.top) + (this.wrap.scrollTop||0);
+    this._mouseX = x;
     const px = state.pxPerSecCalc;
     const t = x / px;
 
-    // ruler click: set playhead
     if (y < 30) {
       state.playheadSec = Math.max(0, t);
       preview.seek(state.playheadSec);
@@ -220,18 +232,26 @@ const timeline = {
       return;
     }
 
-    // find clip under cursor
+    // find clip under cursor, check edges first for trim
     const trackY = y - 30;
     let ty = 30;
-    const hit = (state.project.clips || []).slice().reverse().find(clip => {
+    let hit = null, hitEdge = null;
+    for (const clip of (state.project.clips || []).slice().reverse()) {
       const trk = state.project.tracks.find(t => t.id === clip.trackId);
-      if (!trk || !trk.visible) return false;
-      if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; return false; }
+      if (!trk || !trk.visible) { ty += trk ? trk.height : 0; continue; }
+      if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; continue; }
       ty += trk.height;
       const left = clip.offset * px;
       const right = left + clip.duration * px;
-      return x >= left && x <= right;
-    });
+      if (x >= left && x <= right) {
+        hit = clip;
+        if (state.tool === 'selection') {
+          if (Math.abs(x - left) < 8) hitEdge = 'l';
+          else if (Math.abs(x - right) < 8) hitEdge = 'r';
+        }
+        break;
+      }
+    }
 
     if (state.tool === 'razor' && hit) {
       state.pushUndo();
@@ -240,13 +260,22 @@ const timeline = {
       return;
     }
 
-    if (hit) {
+    if (hit && hitEdge && state.tool === 'selection') {
+      state.pushUndo();
       state.selectClip(hit.id);
-      state.dragging = { type: 'move', clipId: hit.id, startX: x, startSec: hit.offset, offsetX: x };
+      state.dragging = { type: 'trim', clipId: hit.id, edge: hitEdge, startX: x, startSec: hit.offset, startDur: hit.duration, startLeft: hit.offset };
       this.draw();
       return;
     }
-    // empty space: set playhead
+
+    if (hit) {
+      state.pushUndo();
+      state.selectClip(hit.id);
+      state.dragging = { type: 'move', clipId: hit.id, startX: x, startSec: hit.offset };
+      this.draw();
+      return;
+    }
+
     state.playheadSec = Math.max(0, t);
     state.selectClip(null);
     preview.seek(state.playheadSec);
@@ -255,43 +284,65 @@ const timeline = {
   },
 
   onMouseMove(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
+    const y = (e.clientY - rect.top) + (this.wrap.scrollTop||0);
+    this._mouseX = x;
+    const px = state.pxPerSecCalc;
+    const trackY = y - 30;
+
     if (!state.dragging) {
-      // hover detection
-      const rect = this.canvas.getBoundingClientRect();
-      const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
-      const y = (e.clientY - rect.top) + (this.wrap.scrollTop || 0);
-      const px = state.pxPerSecCalc;
-      const trackY = y - 30;
-      let ty = 30;
-      let hover = null;
+      let ty = 30; let hover = null;
       for (const clip of state.project.clips || []) {
         const trk = state.project.tracks.find(t => t.id === clip.trackId);
         if (!trk || !trk.visible) continue;
         if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; continue; }
         ty += trk.height;
-        if (x >= clip.offset*px && x <= (clip.offset+clip.duration)*px) { hover = clip; }
+        if (x >= clip.offset*px && x <= (clip.offset+clip.duration)*px) hover = clip;
       }
       this.hoverClip = hover ? hover.id : null;
+      // cursor style
+      if (hover && state.tool === 'selection') {
+        const left = hover.offset*px, right = left+hover.duration*px;
+        if (Math.abs(x-left)<8 || Math.abs(x-right)<8) this.canvas.style.cursor = 'ew-resize';
+        else this.canvas.style.cursor = 'move';
+      } else {
+        this.canvas.style.cursor = state.tool === 'razor' ? 'crosshair' : 'default';
+      }
       this.draw();
       return;
     }
-    const rect = this.canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) + this.wrap.scrollLeft;
-    const px = state.pxPerSecCalc;
-    let newSec = (x - state.dragging.startX) / px + state.dragging.startSec;
-    if (state.snap) {
-      newSec = Math.round(newSec * 10) / 10;
+
+    const d = state.dragging;
+    if (d.type === 'move') {
+      let newSec = (x - d.startX) / px + d.startSec;
+      if (state.snap) newSec = Math.round(newSec * 10) / 10;
+      newSec = Math.max(0, newSec);
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      if (clip) { clip.offset = newSec; state.playheadSec = newSec; }
+    } else if (d.type === 'trim') {
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      if (!clip) return;
+      if (d.edge === 'l') {
+        let newOffset = (x - d.startX) / px + d.startSec;
+        if (state.snap) newOffset = Math.round(newOffset * 10) / 10;
+        const maxOffset = clip.offset + clip.duration - 0.5;
+        newOffset = Math.min(newOffset, maxOffset);
+        const durChange = newOffset - clip.offset;
+        clip.start += durChange;
+        clip.offset = newOffset;
+        clip.duration = Math.max(0.5, clip.duration - durChange);
+      } else if (d.edge === 'r') {
+        let newRight = (x - d.startX) / px + d.startSec + d.startDur;
+        if (state.snap) newRight = Math.round(newRight * 10) / 10;
+        newRight = Math.max(newRight, clip.offset + 0.5);
+        clip.duration = newRight - clip.offset;
+      }
     }
-    newSec = Math.max(0, newSec);
-    const clip = state.project.clips.find(c => c.id === state.dragging.clipId);
-    if (clip) {
-      clip.offset = newSec;
-      state.playheadSec = newSec;
-      this.draw(); preview.render(); app.updateUI();
-    }
+    this.draw(); preview.render(); app.updateUI();
   },
 
-  onMouseUp() { state.dragging = null; this.draw(); },
+  onMouseUp() { state.dragging = null; this.canvas.style.cursor = 'default'; this.draw(); },
 
   splitClip(clip, atSec) {
     const localT = atSec - clip.offset;
@@ -307,6 +358,25 @@ const timeline = {
     };
     clip.duration = localT;
     state.project.clips.push(right);
+    state.selectClip(right.id);
+  },
+
+  addClipAt(item, atSec) {
+    state.pushUndo();
+    const trackKind = item.type.startsWith('video') ? 'video' : 'audio';
+    const trk = state.getTrack(trackKind);
+    const duration = Math.min(item.duration || 5, 10);
+    const clip = {
+      id: crypto.randomUUID(), mediaId: item.id, name: item.name,
+      start: 0, duration,
+      trackKind, trackId: trk ? trk.id : (trackKind === 'video' ? 'v1' : 'a1'),
+      offset: Math.max(0, atSec), zIndex: (state.project.clips.length), volume: 100,
+      text: '', textColor: '#ffffff', x: 0, y: 0, scale: 100, rotation: 0, opacity: 100,
+    };
+    state.project.clips.push(clip);
+    state.selectClip(clip.id);
+    state.playheadSec = clip.offset + clip.duration;
+    this.draw(); preview.render(); app.updateUI();
   },
 
   cut() {
@@ -334,10 +404,4 @@ const timeline = {
     this.draw(); preview.render();
   },
   render() { this.draw(); },
-  updateInfo() {
-    const el = document.getElementById('tl-status');
-    const n = (state.project.clips||[]).length;
-    el.textContent = n === 0 ? 'Select a clip to edit properties' : n + ' clip' + (n!==1?'s':'') + ' on sequence';
-  },
 };
-function varSelected() { return '#00d1b2'; }

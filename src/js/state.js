@@ -1,15 +1,14 @@
 /* ============ state.js — core project state ============ */
 const state = {
-  version: '1.0.0',
+  version: '1.1.0',
   project: null,
-  tool: 'selection',        // selection | trackselect | ripple | razor | pen | hand | zoom | type
+  tool: 'selection',
   snap: true,
   linked: true,
   playheadSec: 0,
   fps: 30,
   resolution: '1280x720',
-  zoom: 100,                // percent
-  pxPerSec: 80,             // derived from zoom
+  zoom: 100,
   undoStack: [],
   redoStack: [],
   maxUndo: 50,
@@ -17,9 +16,13 @@ const state = {
   outPoint: null,
   selectedClipId: null,
   hoverClipId: null,
-  dragging: null,           // {type, clipId, startX, startSec, offsetX, ...}
+  dragging: null,
   loop: false,
   isPlaying: false,
+  audioContext: null,
+  waveforms: {},   // mediaId -> Float32Array samples
+  waveformReady: {},
+  audioTracks: {},   // mediaId -> AudioBuffer
 
   init() {
     this.newProject();
@@ -35,8 +38,10 @@ const state = {
     this.project = {
       id: crypto.randomUUID(), name: 'Sequence 01', fps: 30, resolution: '1280x720',
       createdAt: Date.now(), clips: [], audio: null, tracks: [
-        { id: 'v1', kind: 'video', name: 'V1', locked: false, visible: true, height: 32 },
-        { id: 'a1', kind: 'audio', name: 'A1', locked: false, visible: true, height: 32 },
+        { id: 'v1', kind: 'video', name: 'V1', locked: false, visible: true, height: 32, targeted: true },
+        { id: 'v2', kind: 'video', name: 'V2', locked: false, visible: true, height: 32, targeted: false },
+        { id: 'a1', kind: 'audio', name: 'A1', locked: false, visible: true, height: 32, targeted: true },
+        { id: 'a2', kind: 'audio', name: 'A2', locked: false, visible: true, height: 32, targeted: false },
       ],
     };
     this.playheadSec = 0; this.inPoint = null; this.outPoint = null;
@@ -71,7 +76,6 @@ const state = {
     app.updateAll();
   },
 
-  get trackHeight() { return 32; },
   get pxPerSecCalc() { return 80 * (this.zoom / 100); },
 
   totalDuration() {
@@ -80,8 +84,8 @@ const state = {
     return max || 10;
   },
 
-  fmt(s, dropFrame = true) {
-    if (!s && s !== 0) return '00:00:00:00';
+  fmt(s) {
+    if (s == null && s !== 0) return '00:00:00:00';
     s = Math.max(0, s);
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
@@ -90,7 +94,7 @@ const state = {
     return `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}:${fr.toString().padStart(2,'0')}`;
   },
   fmtShort(s) {
-    if (!s && s !== 0) return '0:00';
+    if (s == null && s !== 0) return '0:00';
     s = Math.max(0, s);
     const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
     return `${m}:${sec.toString().padStart(2,'0')}`;
@@ -102,11 +106,29 @@ const state = {
     app.updateAll();
   },
 
-  clipAt(xSec, yTrack) {
-    // find clip at time xSec on track yTrack (kind)
-    const clips = (this.project.clips || []).filter(c => c.trackKind === yTrack);
+  getTrack(kind) {
+    return (this.project.tracks || []).find(t => t.kind === kind && t.targeted) ||
+           (this.project.tracks || []).find(t => t.kind === kind);
+  },
+
+  clipAt(xSec, trackId) {
+    const clips = (this.project.clips || []).filter(c => c.trackId === trackId);
     for (let i = clips.length - 1; i >= 0; i--) {
       const c = clips[i];
+      if (xSec >= c.offset && xSec <= c.offset + c.duration) return c;
+    }
+    return null;
+  },
+
+  topVideoClipAt(xSec) {
+    // topmost visible video clip at time xSec
+    const vids = (this.project.clips || [])
+      .filter(c => c.trackKind === 'video')
+      .sort((a,b) => a.zIndex - b.zIndex);
+    for (let i = vids.length - 1; i >= 0; i--) {
+      const c = vids[i];
+      const trk = this.project.tracks.find(t => t.id === c.trackId);
+      if (!trk || !trk.visible) continue;
       if (xSec >= c.offset && xSec <= c.offset + c.duration) return c;
     }
     return null;
