@@ -47,6 +47,7 @@ const project = {
     }
     this.items.push(item);
     this.render(); app.updateUI();
+    audio.loadWaveform(item);
   },
 
   remove(id) {

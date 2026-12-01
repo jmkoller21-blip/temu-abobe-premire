@@ -166,14 +166,24 @@ const timeline = {
         ctx.fillStyle = sel ? '#00d1b2' : (isVideo ? '#2a4a5f' : '#3a3a22');
         if (hov && !sel) ctx.fillStyle = '#4a6a7f';
         ctx.fillRect(x, y + 5, wdt - 2, trk.height - 10);
-        // waveform for audio clips
+        // waveform for audio clips (real peaks)
         if (!isVideo) {
-          ctx.fillStyle = 'rgba(120,160,90,0.7)';
-          const segs = 12;
-          const segW = Math.max((wdt - 4) / segs, 2);
-          for (let s = 0; s < segs; s++) {
-            const h = 4 + (s % 3) * 5;
-            ctx.fillRect(x + 4 + s * segW, y + trk.height/2 - h/2 + 2, segW - 1, h);
+          const peaks = audio.getClipPeaks(clip);
+          if (peaks) {
+            ctx.fillStyle = 'rgba(120,160,90,0.8)';
+            const segW = Math.max((wdt - 4) / peaks.length, 1);
+            for (let s = 0; s < peaks.length; s++) {
+              const h = Math.max(peaks[s] * (trk.height - 14), 2);
+              ctx.fillRect(x + 2 + s * segW, y + trk.height/2 - h/2 + 3, segW - 0.5, h);
+            }
+          } else {
+            ctx.fillStyle = 'rgba(120,160,90,0.7)';
+            const segs = 12;
+            const segW = Math.max((wdt - 4) / segs, 2);
+            for (let s = 0; s < segs; s++) {
+              const h = 4 + (s % 3) * 5;
+              ctx.fillRect(x + 4 + s * segW, y + trk.height/2 - h/2 + 2, segW - 1, h);
+            }
           }
         }
         // label
