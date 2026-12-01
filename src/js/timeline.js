@@ -324,6 +324,14 @@ const timeline = {
       return;
     }
 
+    if (hit && hitEdge && state.tool === 'ripple') {
+      state.pushUndo();
+      state.selectClip(hit.id);
+      state.dragging = { type: 'rippleTrim', clipId: hit.id, edge: hitEdge, startX: x, startSec: hit.offset, startDur: hit.duration };
+      this.draw();
+      return;
+    }
+
     if (hit) {
       state.pushUndo();
       state.selectClip(hit.id);
@@ -393,6 +401,39 @@ const timeline = {
         if (state.snap) newRight = Math.round(newRight * 10) / 10;
         newRight = Math.max(newRight, clip.offset + 0.5);
         clip.duration = newRight - clip.offset;
+      }
+    } else if (d.type === 'rippleTrim') {
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      if (!clip) return;
+      const trk = state.project.tracks.find(t => t.id === clip.trackId);
+      if (d.edge === 'r') {
+        let newRight = (x - d.startX) / px + d.startSec + d.startDur;
+        if (state.snap) newRight = Math.round(newRight * 10) / 10;
+        newRight = Math.max(newRight, clip.offset + 0.5);
+        const durChange = newRight - (clip.offset + clip.duration);
+        clip.duration = Math.max(0.5, newRight - clip.offset);
+        // Ripple: move all subsequent clips on same track
+        state.project.clips.forEach(c => {
+          if (c.id !== clip.id && c.trackId === clip.trackId && c.offset >= clip.offset + clip.duration) {
+            c.offset += durChange;
+          }
+        });
+      } else if (d.edge === 'l') {
+        let newOffset = (x - d.startX) / px + d.startSec;
+        if (state.snap) newOffset = Math.round(newOffset * 10) / 10;
+        const maxOffset = clip.offset + clip.duration - 0.5;
+        newOffset = Math.min(newOffset, maxOffset);
+        const durChange = newOffset - clip.offset;
+        const oldOffset = clip.offset;
+        clip.start += durChange;
+        clip.offset = newOffset;
+        clip.duration = Math.max(0.5, clip.duration - durChange);
+        // Ripple: move all subsequent clips on same track
+        state.project.clips.forEach(c => {
+          if (c.id !== clip.id && c.trackId === clip.trackId && c.offset >= oldOffset) {
+            c.offset += durChange;
+          }
+        });
       }
     }
     this.draw(); preview.render(); app.updateUI();
