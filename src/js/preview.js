@@ -82,7 +82,7 @@ const preview = {
     this.timecode.textContent = state.fmt(this.video.currentTime);
   },
 
-  /* Real compositing: find topmost video clip at time t, seek its source, draw to canvas */
+  /* Real compositing: find clips at time t, handle cross-dissolve on overlaps */
   drawFrame(t) {
     const ctx = this.ctx;
     const wrap = this.canvas.parentElement;
@@ -90,8 +90,15 @@ const preview = {
     const h = this.canvas.height = wrap.clientHeight || 540;
     ctx.clearRect(0, 0, w, h);
 
-    const clip = state.topVideoClipAt(t);
-    if (!clip) {
+    const clipsAtT = (state.project.clips || [])
+      .filter(c => c.trackKind === 'video')
+      .filter(c => {
+        const trk = state.project.tracks.find(t => t.id === c.trackId);
+        return trk && trk.visible && t >= c.offset && t <= c.offset + c.duration;
+      })
+      .sort((a,b) => a.zIndex - b.zIndex);
+
+    if (clipsAtT.length === 0) {
       ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0,0,w,h);
       ctx.fillStyle = '#444'; ctx.font = '16px sans-serif'; ctx.textAlign='center';
       ctx.fillText('No clip at playhead', w/2, h/2);
@@ -99,67 +106,21 @@ const preview = {
       return;
     }
 
-    const media = project.items.find(m => m.id === clip.mediaId);
-    if (!media) {
-      ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0,0,w,h);
-      ctx.fillStyle = '#622'; ctx.font = '16px sans-serif'; ctx.textAlign='center';
-      ctx.fillText('Media file missing', w/2, h/2);
-      return;
+    // Group clips by track and check for overlaps (cross-dissolve)
+    const byTrack = {};
+    clipsAtT.forEach(c => {
+      if (!byTrack[c.trackId]) byTrack[c.trackId] = [];
+      byTrack[c.trackId].push(c);
+    });
+
+    // Render each track (lower zIndex first, so higher zIndex draws on top)
+    const trackIds = Object.keys(byTrack).sort();
+    for (const trackId of trackIds) {
+      const trackClips = byTrack[trackId].sort((a,b) => a.zIndex - b.zIndex);
+      this.renderTrackClips(ctx, trackClips, t, w, h);
     }
 
-    // Create a hidden video element for this clip (reuse cache)
-    let clipVid = preview._clipVideos && preview._clipVideos[clip.mediaId];
-    if (!clipVid) {
-      clipVid = document.createElement('video');
-      clipVid.muted = true; clipVid.playsinline = true;
-      if (!preview._clipVideos) preview._clipVideos = {};
-      preview._clipVideos[clip.mediaId] = clipVid;
-    }
-    clipVid.src = media.url;
-
-    const localT = t - clip.offset + clip.start;
-    if (localT >= 0 && localT <= (media.duration || 0)) {
-      clipVid.currentTime = localT;
-    }
-
-    // Draw current frame (may be blank until video seeks - that's OK, next frame draws)
-    if (clipVid.readyState >= 1 && clipVid.videoWidth) {
-      const cw = clipVid.videoWidth, ch = clipVid.videoHeight;
-
-      // Keyframe-interpolated values at time t
-      const opacity = state.getKeyframeValue(clip.id, 'opacity', t) !== null
-        ? state.getKeyframeValue(clip.id, 'opacity', t) : (clip.opacity || 100);
-      const scale = state.getKeyframeValue(clip.id, 'scale', t) !== null
-        ? state.getKeyframeValue(clip.id, 'scale', t) : (clip.scale || 100);
-      const xPos = state.getKeyframeValue(clip.id, 'position', t) !== null
-        ? state.getKeyframeValue(clip.id, 'position', t) : (clip.x || 0);
-      const yPos = state.getKeyframeValue(clip.id, 'position', t) !== null
-        ? state.getKeyframeValue(clip.id, 'position', t) : (clip.y || 0);
-      const rotation = state.getKeyframeValue(clip.id, 'rotation', t) !== null
-        ? state.getKeyframeValue(clip.id, 'rotation', t) : (clip.rotation || 0);
-
-      const sc = scale / 100;
-      const drawW = cw * sc, drawH = ch * sc;
-      const dx = w/2 + xPos - drawW/2;
-      const dy = h/2 + yPos - drawH/2;
-      ctx.globalAlpha = opacity/100;
-      ctx.drawImage(clipVid, dx, dy, drawW, drawH);
-      ctx.globalAlpha = 1;
-
-      // Text overlay
-      if (clip.text) {
-        ctx.save();
-        const rot = state.getKeyframeValue(clip.id, 'rotation', t);
-        ctx.translate(w/2 + xPos, h/2 + yPos);
-        ctx.rotate((rot !== null ? rot : (clip.rotation||0)) * Math.PI/180);
-        ctx.font = 'bold 40px sans-serif';
-        ctx.fillStyle = clip.textColor || '#ffffff';
-        ctx.textAlign='center'; ctx.textBaseline='middle';
-        ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
-        ctx.fillText(clip.text, 0, 0);
-        ctx.restore();
-      }
-    }
+    this.curTimeText();
 
     // Lumetri filter (sliders)
     const f = lumetri.currentFilter();
@@ -170,12 +131,145 @@ const preview = {
       lumetri.applyWheels(this.ctx, w, h);
     }
 
-    // Chroma key / background removal
-    if (clip && clip.effects && clip.effects.chroma) {
-      effects.chromaKey(this.ctx, w, h, clip);
+    // Chroma key / background removal on top clip
+    const topClip = clipsAtT[clipsAtT.length - 1];
+    if (topClip && topClip.effects && topClip.effects.chroma) {
+      effects.chromaKey(this.ctx, w, h, topClip);
+    }
+  },
+
+  /* Render clips on a single track, handling cross-dissolve between overlapping clips */
+  renderTrackClips(ctx, trackClips, t, w, h) {
+    for (let i = 0; i < trackClips.length; i++) {
+      const clip = trackClips[i];
+      const media = project.items.find(m => m.id === clip.mediaId);
+      if (!media) continue;
+
+      const localT = t - clip.offset + clip.start;
+      if (localT < 0 || localT > (media.duration || 0)) continue;
+
+      // Check overlap with next clip on same track for cross-dissolve
+      const nextClip = trackClips[i + 1];
+      let dissolveAlpha = 1.0; // 1.0 = fully visible, 0.0 = fully transparent
+      let nextDissolveAlpha = 0.0;
+
+      if (nextClip && t >= nextClip.offset && t <= clip.offset + clip.duration) {
+        // Overlap region: cross-dissolve
+        const overlapStart = nextClip.offset;
+        const overlapEnd = clip.offset + clip.duration;
+        const overlapDur = overlapEnd - overlapStart;
+        const progress = (t - overlapStart) / overlapDur; // 0 = start of dissolve, 1 = end
+        dissolveAlpha = 1.0 - progress; // clip A fades out
+        nextDissolveAlpha = progress;   // clip B fades in
+      }
+
+      // Keyframe-interpolated values at time t
+      const kfOpacity = state.getKeyframeValue(clip.id, 'opacity', t);
+      const opacity = (kfOpacity !== null ? kfOpacity : (clip.opacity || 100)) / 100 * dissolveAlpha;
+      const kfScale = state.getKeyframeValue(clip.id, 'scale', t);
+      const scale = (kfScale !== null ? kfScale : (clip.scale || 100)) / 100;
+      const kfX = state.getKeyframeValue(clip.id, 'position', t);
+      const kfY = state.getKeyframeValue(clip.id, 'position', t);
+      const xPos = kfX !== null ? kfX : (clip.x || 0);
+      const yPos = kfY !== null ? kfY : (clip.y || 0);
+      const kfRot = state.getKeyframeValue(clip.id, 'rotation', t);
+      const rotation = kfRot !== null ? kfRot : (clip.rotation || 0);
+
+      // Create clip video element (reuse cache)
+      let clipVid = preview._clipVideos && preview._clipVideos[clip.mediaId];
+      if (!clipVid) {
+        clipVid = document.createElement('video');
+        clipVid.muted = true; clipVid.playsinline = true;
+        if (!preview._clipVideos) preview._clipVideos = {};
+        preview._clipVideos[clip.mediaId] = clipVid;
+      }
+      clipVid.src = media.url;
+      if (localT >= 0 && localT <= (media.duration || 0)) {
+        clipVid.currentTime = localT;
+      }
+
+      if (clipVid.readyState >= 1 && clipVid.videoWidth && opacity > 0) {
+        const cw = clipVid.videoWidth, ch = clipVid.videoHeight;
+        const drawW = cw * scale, drawH = ch * scale;
+        const dx = w/2 + xPos - drawW/2;
+        const dy = h/2 + yPos - drawH/2;
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(clipVid, dx, dy, drawW, drawH);
+        ctx.globalAlpha = 1;
+
+        // Text overlay
+        if (clip.text) {
+          ctx.save();
+          ctx.translate(w/2 + xPos, h/2 + yPos);
+          ctx.rotate(rotation * Math.PI/180);
+          ctx.font = 'bold 40px sans-serif';
+          ctx.fillStyle = clip.textColor || '#ffffff';
+          ctx.textAlign='center'; ctx.textBaseline='middle';
+          ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
+          ctx.fillText(clip.text, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      // Render next clip (the one fading in) if there's a dissolve
+      if (nextClip && nextDissolveAlpha > 0) {
+        this.renderSingleClip(ctx, nextClip, t, w, h, nextDissolveAlpha);
+      }
+    }
+  },
+
+  /* Render a single clip with a given alpha multiplier (for dissolve fade-in) */
+  renderSingleClip(ctx, clip, t, w, h, alphaMult) {
+    const media = project.items.find(m => m.id === clip.mediaId);
+    if (!media) return;
+
+    const localT = t - clip.offset + clip.start;
+    if (localT < 0 || localT > (media.duration || 0)) return;
+
+    const kfOpacity = state.getKeyframeValue(clip.id, 'opacity', t);
+    const opacity = ((kfOpacity !== null ? kfOpacity : (clip.opacity || 100)) / 100) * alphaMult;
+    const kfScale = state.getKeyframeValue(clip.id, 'scale', t);
+    const scale = (kfScale !== null ? kfScale : (clip.scale || 100)) / 100;
+    const kfX = state.getKeyframeValue(clip.id, 'position', t);
+    const kfY = state.getKeyframeValue(clip.id, 'position', t);
+    const xPos = kfX !== null ? kfX : (clip.x || 0);
+    const yPos = kfY !== null ? kfY : (clip.y || 0);
+    const kfRot = state.getKeyframeValue(clip.id, 'rotation', t);
+    const rotation = kfRot !== null ? kfRot : (clip.rotation || 0);
+
+    let clipVid = preview._clipVideos && preview._clipVideos[clip.mediaId];
+    if (!clipVid) {
+      clipVid = document.createElement('video');
+      clipVid.muted = true; clipVid.playsinline = true;
+      if (!preview._clipVideos) preview._clipVideos = {};
+      preview._clipVideos[clip.mediaId] = clipVid;
+    }
+    clipVid.src = media.url;
+    if (localT >= 0 && localT <= (media.duration || 0)) {
+      clipVid.currentTime = localT;
     }
 
-    this.curTimeText();
+    if (clipVid.readyState >= 1 && clipVid.videoWidth && opacity > 0) {
+      const cw = clipVid.videoWidth, ch = clipVid.videoHeight;
+      const drawW = cw * scale, drawH = ch * scale;
+      const dx = w/2 + xPos - drawW/2;
+      const dy = h/2 + yPos - drawH/2;
+      ctx.globalAlpha = opacity;
+      ctx.drawImage(clipVid, dx, dy, drawW, drawH);
+      ctx.globalAlpha = 1;
+
+      if (clip.text) {
+        ctx.save();
+        ctx.translate(w/2 + xPos, h/2 + yPos);
+        ctx.rotate(rotation * Math.PI/180);
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillStyle = clip.textColor || '#ffffff';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
+        ctx.fillText(clip.text, 0, 0);
+        ctx.restore();
+      }
+    }
   },
 
   render() { this.drawFrame(state.playheadSec); },
