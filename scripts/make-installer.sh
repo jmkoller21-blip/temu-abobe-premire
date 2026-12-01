@@ -2,31 +2,25 @@
 # ============================================================
 #  scripts/make-installer.sh — build the single-file Linux installer
 #
-#  Regenerates install-temu-premiere.sh from the current src/ tree
-#  and the version in package.json. Run this before every release
-#  / tag push so each shipped version has its own 1-file installer:
+#  Regenerates install-temu-premiere.sh from the version in
+#  package.json. The generated installer downloads the AppImage
+#  from the GitHub release and installs it properly (app menu
+#  entry, bin symlink, launcher).
 #
 #      ./scripts/make-installer.sh
 #      git add install-temu-premiere.sh
 #      git commit -m "chore: regenerate installer for vX.Y.Z"
 #      git tag vX.Y.Z && git push --tags
-#
-#  The generated installer is fully self-contained (offline): it
-#  embeds every src/ file, installs to ~/.local/share/temu-premiere,
-#  creates ~/.local/bin/temu-premiere and an app-menu entry, then
-#  launches the default browser. No Node, no GPU, no build step.
 # ============================================================
-set -euo pipefail
+set -eo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC="$ROOT/src"
 PKG="$ROOT/package.json"
 OUT="$ROOT/install-temu-premiere.sh"
+TPL="$ROOT/install-temu-premiere.sh.template"
 
-if ! command -v base64 >/dev/null 2>&1; then
-  echo "error: base64 is required (coreutils)" >&2
-  exit 1
-fi
+APP_NAME="temu-premiere"
+REPO="jmkoller21-blip/temu-abobe-premire"
 
 # Read version from package.json without needing node.
 VERSION=$(grep '"version"' "$PKG" | head -1 | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
@@ -35,96 +29,78 @@ if [ -z "$VERSION" ]; then
   exit 1
 fi
 
-APP_NAME="temu-premiere"
+APP_IMAGE_NAME="Temu.Premiere-${VERSION}.AppImage"
+DOWNLOAD_URL="https://github.com/${REPO}/releases/download/v${VERSION}/${APP_IMAGE_NAME}"
 
 echo "==> Generating install-temu-premiere.sh (v${VERSION})"
 
-# Deterministic file list (sorted) under src/
-mapfile -t RELS < <(cd "$SRC" && find . -type f | sort)
-
-{
-  # ---------------- installer header ----------------
-  cat <<INSTALLER_HEADER
+# Write template with placeholders (quoted heredoc = no expansion)
+cat > "$TPL" << 'TEMPLATE_EOF'
 #!/bin/bash
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
-#  Version: ${VERSION}
+#  Version: ___VERSION___
 #
-#  IMPORTANT: If you downloaded this via the GitHub website it may
-#  open in a text editor instead of running. To fix that:
-#    Option A: chmod +x install-temu-premiere.sh && ./install-temu-premiere.sh
-#    Option B: bash install-temu-premiere.sh        (no exec bit needed)
+#  One download, one run, fully installed:
+#    chmod +x install-temu-premiere.sh
+#    ./install-temu-premiere.sh
 #
-#  Then it installs to ~/.local/share/temu-premiere and launches the app.
-#  Nothing else needed — works on 2GB RAM / Intel Celeron.
+#  Or without chmod:
+#    bash install-temu-premiere.sh
+#
+#  Installs the AppImage to ~/.local/share/temu-premiere/,
+#  creates ~/.local/bin/temu-premiere launcher, and adds an
+#  app-menu entry. Nothing else needed.
 # ============================================================
 set -euo pipefail
 
-APP_NAME="${APP_NAME}"
-APP_VERSION="${VERSION}"
-APP_DIR="\$HOME/.local/share/\$APP_NAME"
-BIN_DIR="\$HOME/.local/bin"
-DESKTOP_DIR="\$HOME/.local/share/applications"
+APP_NAME="___APP_NAME___"
+APP_VERSION="___VERSION___"
+APP_DIR="$HOME/.local/share/$APP_NAME"
+BIN_DIR="$HOME/.local/bin"
+DESKTOP_DIR="$HOME/.local/share/applications"
+APP_IMAGE="$APP_DIR/Temu.Premiere-___VERSION___.AppImage"
+DOWNLOAD_URL="___DOWNLOAD_URL___"
 
-echo "==> Temu Premiere Installer v\${APP_VERSION}"
-echo "==> Installing to \$APP_DIR"
+echo "==> Temu Premiere Installer v$APP_VERSION"
+echo "==> Installing to $APP_DIR"
 
-mkdir -p "\$APP_DIR/css" "\$APP_DIR/js" "\$APP_DIR/assets" "\$BIN_DIR" "\$DESKTOP_DIR"
+mkdir -p "$APP_DIR" "$BIN_DIR" "$DESKTOP_DIR"
 
-INSTALLER_HEADER
-
-  # ---------------- embed each source file ----------------
-  for rel in "${RELS[@]}"; do
-    rel="${rel#./}"
-    mime=$(file --mime-type -b "$SRC/$rel")
-    case "$mime" in
-      text/*|application/json|application/javascript|application/x-javascript)
-        delim="EMBED_$(printf '%s' "$rel" | tr './' '__' | tr '[:lower:]' '[:upper:]')"
-        echo "cat > \"\$APP_DIR/${rel}\" << '${delim}'"
-        cat "$SRC/$rel"
-        echo "${delim}"
-        ;;
-      *)
-        # Binary (e.g. PNG icons): base64-embed and decode at install time.
-        delim="EMBED_BIN_$(printf '%s' "$rel" | tr './' '__' | tr '[:lower:]' '[:upper:]')"
-        echo "base64 -d << '${delim}' > \"\$APP_DIR/${rel}\""
-        base64 -w 76 "$SRC/$rel"
-        echo "${delim}"
-        ;;
-    esac
-    echo ""
-  done
-
-  # ---------------- installer footer ----------------
-  cat <<INSTALLER_FOOTER
-
-# --- launcher (opens index.html in the default browser) ---
-cat > "\$BIN_DIR/temu-premiere" << "LAUNCHER_EOF"
-#!/bin/bash
-# Launch Temu Premiere v${VERSION} in the default browser
-APP_HTML="\$HOME/.local/share/${APP_NAME}/index.html"
-if command -v xdg-open >/dev/null 2>&1; then
-    xdg-open "\$APP_HTML"
-elif command -v firefox >/dev/null 2>&1; then
-    firefox "\$APP_HTML"
-elif command -v google-chrome >/dev/null 2>&1; then
-    google-chrome "\$APP_HTML"
-elif command -v chromium-browser >/dev/null 2>&1; then
-    chromium-browser "\$APP_HTML"
+# --- download the AppImage from the release ---
+echo "==> Downloading Temu Premiere AppImage..."
+if command -v curl >/dev/null 2>&1; then
+  curl -L --fail --silent --show-error "$DOWNLOAD_URL" -o "$APP_IMAGE"
+elif command -v wget >/dev/null 2>&1; then
+  wget -q "$DOWNLOAD_URL" -O "$APP_IMAGE"
 else
-    echo "No web browser found. Open \$APP_HTML manually."
+  echo "error: curl or wget is required to download the AppImage" >&2
+  exit 1
+fi
+
+chmod +x "$APP_IMAGE"
+
+# --- launcher script ---
+cat > "$BIN_DIR/temu-premiere" << 'LAUNCHER_EOF'
+#!/bin/bash
+# Launch Temu Premiere AppImage
+APP_IMAGE_DIR="$HOME/.local/share/temu-premiere"
+APP_IMAGE=$(ls -1 "$APP_IMAGE_DIR"/Temu.Premiere-*.AppImage 2>/dev/null | sort -V | tail -1)
+if [ -z "$APP_IMAGE" ] || [ ! -f "$APP_IMAGE" ]; then
+    echo "Temu Premiere AppImage not found in $APP_IMAGE_DIR"
     exit 1
 fi
+exec "$APP_IMAGE" "$@"
 LAUNCHER_EOF
-chmod +x "\$BIN_DIR/temu-premiere"
+chmod +x "$BIN_DIR/temu-premiere"
 
 # --- app-menu desktop entry ---
-cat > "\$DESKTOP_DIR/temu-premiere.desktop" << "DESKTOP_EOF"
+cat > "$DESKTOP_DIR/temu-premiere.desktop" << 'DESKTOP_EOF'
 [Desktop Entry]
 Name=Temu Premiere
-Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron) v${VERSION}
-Exec=\$HOME/.local/bin/temu-premiere
-Icon=\$HOME/.local/share/${APP_NAME}/assets/icon-512.png
+Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron)
+Exec=$HOME/.local/bin/temu-premiere
+Icon=$HOME/.local/share/temu-premiere/assets/icon-512.png
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
@@ -132,7 +108,7 @@ MimeType=video/mp4;video/webm;video/quicktime;
 DESKTOP_EOF
 
 if command -v update-desktop-database >/dev/null 2>&1; then
-    update-desktop-database "\$DESKTOP_DIR" 2>/dev/null || true
+    update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
 fi
 
 echo ""
@@ -142,11 +118,18 @@ echo "==> Or find \"Temu Premiere\" in your app menu"
 echo ""
 
 # Launch automatically
-"\$BIN_DIR/temu-premiere" &
-INSTALLER_FOOTER
+"$BIN_DIR/temu-premiere" &
+TEMPLATE_EOF
 
-} > "$OUT"
+# Substitute placeholders with actual values
+sed \
+  -e "s/___VERSION___/$VERSION/g" \
+  -e "s/___APP_NAME___/$APP_NAME/g" \
+  -e "s|___DOWNLOAD_URL___|$DOWNLOAD_URL|g" \
+  "$TPL" > "$OUT"
 
 chmod +x "$OUT"
+rm -f "$TPL"
+
 echo "==> Wrote $OUT"
 echo "==> Next: git add install-temu-premiere.sh && git commit && git tag v${VERSION} && git push --tags"
