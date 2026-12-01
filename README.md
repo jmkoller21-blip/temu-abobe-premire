@@ -25,27 +25,33 @@ python3 -m http.server 8080 --directory src
 
 No build step, no Node, no GPU required.
 
-## One-file Linux installer (one per version)
+## One-click install (recommended)
 
-Every release ships a single self-contained installer:
+Every release ships a `.deb` package for true one-click installation:
+
+1. Download `temu-premiere_X.Y.Z_amd64.deb` from the [Releases](https://github.com/jmkoller21-blip/temu-abobe-premire/releases) page
+2. **Double-click** it — it opens your package manager (Software Center, GDebi, etc.)
+3. Click **Install**
+4. Open **"Temu Premiere"** from your app menu — done!
+
+No terminal needed. That's it.
+
+## One-file Linux installer (lightweight fallback)
+
+Every release also ships a single self-contained `.sh` installer that embeds the full `src/` app. It works on 2GB RAM / Intel Celeron with no Node, no GPU, and no build step:
 
 ```bash
-# Download it (do NOT open it in the browser — use wget/curl):
 wget https://github.com/jmkoller21-blip/temu-abobe-premire/raw/master/install-temu-premiere.sh
-
-# Make it executable and run it:
 chmod +x install-temu-premiere.sh
 ./install-temu-premiere.sh
-
-# If chmod is not available or the file still opens in a text editor,
-# run it directly with bash instead:
-bash install-temu-premiere.sh
 ```
 
-It embeds the full `src/` app for that version, installs to
-`~/.local/share/temu-premiere`, creates `~/.local/bin/temu-premiere`
-and an app-menu entry, then launches the default browser. Nothing else
-to install — works on 2GB RAM / Intel Celeron, no Node or GPU needed.
+Or run without chmod: `bash install-temu-premiere.sh`
+
+It installs to `~/.local/share/temu-premiere`, creates `~/.local/bin/temu-premiere`
+and an app-menu entry, then launches the default browser.
+
+Note: because of Linux security, browser-downloaded `.sh` files lose their execute bit — you must `chmod +x` or run with `bash` after downloading.
 
 ### Releasing a new version
 
