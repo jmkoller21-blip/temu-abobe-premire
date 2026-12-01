@@ -125,19 +125,33 @@ const preview = {
     // Draw current frame (may be blank until video seeks - that's OK, next frame draws)
     if (clipVid.readyState >= 1 && clipVid.videoWidth) {
       const cw = clipVid.videoWidth, ch = clipVid.videoHeight;
-      const scale = clip.scale / 100;
-      const drawW = cw * scale, drawH = ch * scale;
-      const dx = w/2 + (clip.x||0) - drawW/2;
-      const dy = h/2 + (clip.y||0) - drawH/2;
-      ctx.globalAlpha = (clip.opacity||100)/100;
+
+      // Keyframe-interpolated values at time t
+      const opacity = state.getKeyframeValue(clip.id, 'opacity', t) !== null
+        ? state.getKeyframeValue(clip.id, 'opacity', t) : (clip.opacity || 100);
+      const scale = state.getKeyframeValue(clip.id, 'scale', t) !== null
+        ? state.getKeyframeValue(clip.id, 'scale', t) : (clip.scale || 100);
+      const xPos = state.getKeyframeValue(clip.id, 'position', t) !== null
+        ? state.getKeyframeValue(clip.id, 'position', t) : (clip.x || 0);
+      const yPos = state.getKeyframeValue(clip.id, 'position', t) !== null
+        ? state.getKeyframeValue(clip.id, 'position', t) : (clip.y || 0);
+      const rotation = state.getKeyframeValue(clip.id, 'rotation', t) !== null
+        ? state.getKeyframeValue(clip.id, 'rotation', t) : (clip.rotation || 0);
+
+      const sc = scale / 100;
+      const drawW = cw * sc, drawH = ch * sc;
+      const dx = w/2 + xPos - drawW/2;
+      const dy = h/2 + yPos - drawH/2;
+      ctx.globalAlpha = opacity/100;
       ctx.drawImage(clipVid, dx, dy, drawW, drawH);
       ctx.globalAlpha = 1;
 
       // Text overlay
       if (clip.text) {
         ctx.save();
-        ctx.translate(w/2 + (clip.x||0), h/2 + (clip.y||0));
-        ctx.rotate((clip.rotation||0) * Math.PI/180);
+        const rot = state.getKeyframeValue(clip.id, 'rotation', t);
+        ctx.translate(w/2 + xPos, h/2 + yPos);
+        ctx.rotate((rot !== null ? rot : (clip.rotation||0)) * Math.PI/180);
         ctx.font = 'bold 40px sans-serif';
         ctx.fillStyle = clip.textColor || '#ffffff';
         ctx.textAlign='center'; ctx.textBaseline='middle';

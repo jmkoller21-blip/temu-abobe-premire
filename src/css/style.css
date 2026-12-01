@@ -297,6 +297,11 @@ input[type="range"] { accent-color: var(--accent); height: 6px; }
 .color-wheel:active { border-color: var(--accent); }
 .wheel-amt { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; color: var(--text-muted); }
 .wheel-amt input { width: 100px; accent-color: var(--accent); }
+.kf-section { padding: 4px 8px; background: #1a1a1a; border-top: 1px solid var(--border); }
+.kf-controls { display: flex; gap: 4px; align-items: center; }
+.kf-btn { width: 24px; height: 24px; font-size: 12px; cursor: pointer; border: 1px solid var(--border); background: var(--panel-alt); color: var(--text); border-radius: 3px; }
+.kf-btn:hover { border-color: var(--accent); color: var(--accent); }
+.kf-val { font-size: 11px; font-family: monospace; color: var(--accent); margin-left: 4px; }
 
 /* ============ Dialogs ============ */
 dialog {

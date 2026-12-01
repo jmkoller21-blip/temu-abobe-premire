@@ -221,6 +221,31 @@ const app = {
   showShortcuts() { document.getElementById('shortcuts-dialog').showModal(); },
   closeShortcuts() { document.getElementById('shortcuts-dialog').close(); },
 
+  /* ---- Keyframes ---- */
+  addKeyframe(prop) {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) return;
+    state.pushUndo();
+    const curVal = state.getKeyframeValue(clip.id, prop, state.playheadSec);
+    const defaultVal = prop === 'opacity' ? 100 : (prop === 'volume' ? 100 : (prop === 'scale' ? 100 : 0));
+    const val = curVal !== null ? curVal : defaultVal;
+    state.addKeyframe(clip.id, prop, state.playheadSec, val);
+    state.selectedKF = clip.id + ':' + state.playheadSec;
+    this.updateInspector();
+    timeline.draw();
+    preview.render();
+  },
+  removeKeyframe(prop) {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) return;
+    state.pushUndo();
+    state.removeKeyframe(clip.id, prop, state.playheadSec);
+    state.selectedKF = null;
+    this.updateInspector();
+    timeline.draw();
+    preview.render();
+  },
+
   setWorkspace(ws) {
     document.querySelectorAll('menuitem[label^="Workspace:"]').forEach(m => m.classList.remove('active'));
     const panels = document.querySelectorAll('#col-right .panel');
@@ -275,14 +300,33 @@ const app = {
     document.getElementById('prop-text').value = c.text || '';
     document.getElementById('prop-text-color').value = c.textColor || '#ffffff';
 
-    const bind = (id, key) => {
+    // Keyframe UI
+    const kfVal = document.getElementById('kf-val');
+    const curKF = state.getKeyframeValue(clip.id, 'opacity', state.playheadSec);
+    if (kfVal) kfVal.textContent = (curKF !== null ? curKF : (c.opacity || 100)) + '%';
+
+    const kfProps = ['opacity','scale','position','rotation','volume'];
+    const hasAnyKF = kfProps.some(p => state.getKeyframes(clip.id, p).length > 0);
+
+    const bind = (id, key, kfProp) => {
       const el = document.getElementById(id);
-      el.onchange = () => { c[key] = el.value; preview.render(); app.syncState(); };
-      el.oninput = () => { c[key] = el.value; preview.render(); app.syncState(); };
+      el.onchange = () => {
+        const v = parseFloat(el.value);
+        c[key] = v;
+        state.pushUndo();
+        state.addKeyframe(clip.id, kfProp || key, state.playheadSec, v);
+        state.selectedKF = clip.id + ':' + state.playheadSec;
+        preview.render(); app.syncState(); this.updateInspector();
+      };
+      el.oninput = () => {
+        const v = parseFloat(el.value);
+        c[key] = v;
+        preview.render();
+      };
     };
     bind('prop-duration','duration');
-    bind('prop-x','x');
-    bind('prop-y','y');
+    bind('prop-x','x','position');
+    bind('prop-y','y','position');
     bind('prop-scale','scale');
     bind('prop-rotation','rotation');
     bind('prop-opacity','opacity');

@@ -268,6 +268,16 @@
           <div class="field-row"><label>Volume (%)</label><input id="prop-volume" type="range" min="0" max="200" value="100"></div>
           <div class="field-row"><label>Text Overlay</label><input id="prop-text" placeholder="Type title…"></div>
           <div class="field-row"><label>Text Color</label><input type="color" id="prop-text-color" value="#ffffff"></div>
+
+          <!-- Keyframes -->
+          <div class="field-row kf-section">
+            <label>Keyframes (Opacity)</label>
+            <div class="kf-controls">
+              <button class="kf-btn" onclick="app.addKeyframe('opacity')" title="Add keyframe at playhead">&#9733;</button>
+              <button class="kf-btn" onclick="app.removeKeyframe('opacity')" title="Remove keyframe at playhead">&#10006;</button>
+              <span id="kf-val" class="kf-val">100%</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

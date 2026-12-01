@@ -17,6 +17,7 @@ const state = {
   selectedClipId: null,
   hoverClipId: null,
   dragging: null,
+  selectedKF: null,   // "clipId:keyframeTime"
   loop: false,
   isPlaying: false,
   audioContext: null,

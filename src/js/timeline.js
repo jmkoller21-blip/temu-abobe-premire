@@ -199,6 +199,25 @@ const timeline = {
         }
         ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.font = '10px sans-serif';
         ctx.fillText(state.fmtShort(clip.duration), x + wdt - 34, y + trk.height - 6);
+
+        // ---- Keyframe track under clip ----
+        const kfY = y + trk.height - 4;
+        ctx.fillStyle = '#333';
+        ctx.fillRect(x + 1, kfY, wdt - 2, 3);
+        const kfs = state.getKeyframes(clip.id, 'opacity');
+        kfs.forEach(kf => {
+          const kfX = x + (kf.t / clip.duration) * (wdt - 2);
+          const isSelectedKF = state.selectedKF === clip.id + ':' + kf.t;
+          ctx.fillStyle = isSelectedKF ? '#00d1b2' : '#fff';
+          ctx.beginPath();
+          ctx.moveTo(kfX, kfY + 3);
+          ctx.lineTo(kfX + 4, kfY + 7);
+          ctx.lineTo(kfX, kfY + 11);
+          ctx.lineTo(kfX - 4, kfY + 7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+        });
       });
       y += trk.height;
     });
@@ -251,6 +270,33 @@ const timeline = {
       if (!trk || !trk.visible) { ty += trk ? trk.height : 0; continue; }
       if (trackY < ty || trackY > ty + trk.height) { ty += trk.height; continue; }
       ty += trk.height;
+
+      // Check keyframe track area (bottom 4px of clip row)
+      const kfTrackTop = ty - 4;
+      const kfTrackBottom = ty;
+      if (y >= kfTrackTop && y <= kfTrackBottom) {
+        const px = state.pxPerSecCalc;
+        const left = clip.offset * px;
+        const right = left + clip.duration * px;
+        if (x >= left && x <= right) {
+          // Click on keyframe track - add or remove keyframe
+          const kfTime = (x - left) / (right - left) * clip.duration;
+          const existingKFs = state.getKeyframes(clip.id, 'opacity');
+          const existing = existingKFs.find(k => Math.abs(k.t - kfTime) < 0.05);
+          state.pushUndo();
+          if (existing) {
+            state.removeKeyframe(clip.id, 'opacity', existing.t);
+          } else {
+            const val = state.getKeyframeValue(clip.id, 'opacity', kfTime) || 100;
+            state.addKeyframe(clip.id, 'opacity', kfTime, val);
+          }
+          state.selectedKF = clip.id + ':' + kfTime;
+          this.draw(); preview.render();
+          return;
+        }
+      }
+
+      if (trackY < ty - trk.height || trackY > ty) { ty += trk.height; continue; }
       const left = clip.offset * px;
       const right = left + clip.duration * px;
       if (x >= left && x <= right) {
