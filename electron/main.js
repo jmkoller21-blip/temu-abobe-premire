@@ -32,9 +32,15 @@ function createPanelWindow(panelId) {
     if (!existing.isDestroyed()) { existing.focus(); return existing; }
     panelWindows.delete(panelId);
   }
+  // Panel-specific default sizes so video panels are usable on a second screen
+  let width = 420, height = 520;
+  if (panelId === 'panel-program') { width = 960; height = 600; }
+  else if (panelId === 'panel-timeline') { width = 800; height = 400; }
+  else if (panelId === 'panel-source') { width = 560; height = 420; }
+  else if (panelId === 'panel-project') { width = 360; height = 480; }
   const win = new BrowserWindow({
-    width: 420,
-    height: 520,
+    width,
+    height,
     minWidth: 300,
     minHeight: 240,
     webPreferences: {
