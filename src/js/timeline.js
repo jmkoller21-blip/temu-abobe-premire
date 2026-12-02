@@ -9,10 +9,11 @@ const timeline = {
   markersEl: document.getElementById('timeline-markers'),
   zoomSlider: document.getElementById('timeline-zoom'),
   zoomVal: document.getElementById('zoom-val'),
-  dragging: null,   // {type:'move'|'trimL'|'trimR'|'razor', clipId, startX, startSec, ...}
+  dragging: null,   // {type:'move'|'trimL'|'trimR'|'razor'|'rippleTrim'|'roll'|'slip'|'slide', ...}
   hoverClip: null,
   hoverEdge: null,  // 'l'|'r'|null
   lastRenderTime: 0,
+  minDur: 0.5,
 
   init() {
     this.wrap.addEventListener('scroll', (e) => {
@@ -31,6 +32,11 @@ const timeline = {
       if (e.key.toLowerCase() === 'v') { e.preventDefault(); this.setTool('selection'); }
       if (e.key.toLowerCase() === 'c') { e.preventDefault(); this.setTool('razor'); }
       if (e.key.toLowerCase() === 'a') { e.preventDefault(); this.setTool('trackselect'); }
+      if (e.key.toLowerCase() === 'b') { e.preventDefault(); this.setTool('ripple'); }
+      if (e.key.toLowerCase() === 'r') { e.preventDefault(); this.setTool('roll'); }
+      if (e.key.toLowerCase() === 'y') { e.preventDefault(); this.setTool('slip'); }
+      if (e.key.toLowerCase() === 'u') { e.preventDefault(); this.setTool('slide'); }
+      if (e.key.toLowerCase() === 'm') { e.preventDefault(); this.addMarker(); }
       if (e.key === 's') { e.preventDefault(); this.snapToggle(); }
       if (e.key === 'S') { e.preventDefault(); this.splitAtPlayhead(); }
     });
@@ -56,12 +62,14 @@ const timeline = {
     const n = (state.project.tracks.filter(t=>t.kind==='video').length) + 1;
     state.project.tracks.push({ id: 'v'+n, kind:'video', name:'V'+n, locked:false, visible:true, height:32, targeted:false });
     this.drawRuler(); this.drawTrackHeaders(); this.draw();
+    audioMixer.renderStrips?.();
   },
   addAudioTrack() {
     state.pushUndo();
     const n = (state.project.tracks.filter(t=>t.kind==='audio').length) + 1;
-    state.project.tracks.push({ id: 'a'+n, kind:'audio', name:'A'+n, locked:false, visible:true, height:32, targeted:false });
+    state.project.tracks.push({ id: 'a'+n, kind:'audio', name:'A'+n, locked:false, visible:true, height:32, targeted:false, volume:100 });
     this.drawRuler(); this.drawTrackHeaders(); this.draw();
+    audioMixer.renderStrips?.();
   },
 
   drawRuler() {
@@ -241,6 +249,14 @@ const timeline = {
       d.style.bottom='0'; d.style.width='3px'; d.style.background='#ffb300'; d.style.zIndex=15;
       this.markersEl.appendChild(d);
     }
+    // Sequence markers (teal)
+    (state.markers || []).forEach(m => {
+      const d = document.createElement('div');
+      d.style.position='absolute'; d.style.left=(m.time*px)+'px'; d.style.top=rulerH+'px';
+      d.style.bottom='0'; d.style.width='3px'; d.style.background=m.color||'#00d1b2'; d.style.zIndex=15;
+      d.title = m.name;
+      this.markersEl.appendChild(d);
+    });
   },
 
   /* ----- interaction ----- */
@@ -316,6 +332,31 @@ const timeline = {
       return;
     }
 
+    /* ---- Roll tool: move the edit point between two adjacent clips ---- */
+    if (state.tool === 'roll' && hit) {
+      const px = state.pxPerSecCalc;
+      const left = hit.offset * px;
+      const right = left + hit.duration * px;
+      let neighbor = null, pivotSec = 0;
+      if (Math.abs(x - right) < 10) {
+        neighbor = this.neighborClip(hit, 'next');
+        pivotSec = hit.offset + hit.duration;
+      } else if (Math.abs(x - left) < 10) {
+        neighbor = this.neighborClip(hit, 'prev');
+        pivotSec = hit.offset;
+      }
+      if (neighbor) {
+        state.pushUndo();
+        state.selectClip(hit.id);
+        state.dragging = {
+          type: 'roll', clipId: hit.id, neighborId: neighbor.id,
+          startX: x, pivotSec, pivotX: x,
+        };
+        this.draw();
+        return;
+      }
+    }
+
     if (hit && hitEdge && state.tool === 'selection') {
       state.pushUndo();
       state.selectClip(hit.id);
@@ -328,6 +369,30 @@ const timeline = {
       state.pushUndo();
       state.selectClip(hit.id);
       state.dragging = { type: 'rippleTrim', clipId: hit.id, edge: hitEdge, startX: x, startSec: hit.offset, startDur: hit.duration };
+      this.draw();
+      return;
+    }
+
+    /* ---- Slip tool: change source in-point without moving timeline position ---- */
+    if (state.tool === 'slip' && hit) {
+      state.pushUndo();
+      state.selectClip(hit.id);
+      state.dragging = { type: 'slip', clipId: hit.id, startX: x, startSource: hit.start || 0 };
+      this.draw();
+      return;
+    }
+
+    /* ---- Slide tool: move clip, absorb with neighbors on either side ---- */
+    if (state.tool === 'slide' && hit) {
+      const prev = this.neighborClip(hit, 'prev');
+      const next = this.neighborClip(hit, 'next');
+      state.pushUndo();
+      state.selectClip(hit.id);
+      state.dragging = {
+        type: 'slide', clipId: hit.id, startX: x, startOffset: hit.offset,
+        prevId: prev ? prev.id : null, nextId: next ? next.id : null,
+        nextEnd: next ? next.offset + next.duration : null,
+      };
       this.draw();
       return;
     }
@@ -370,6 +435,12 @@ const timeline = {
         const left = hover.offset*px, right = left+hover.duration*px;
         if (Math.abs(x-left)<8 || Math.abs(x-right)<8) this.canvas.style.cursor = 'ew-resize';
         else this.canvas.style.cursor = 'move';
+      } else if (state.tool === 'roll') {
+        this.canvas.style.cursor = 'ew-resize';
+      } else if (state.tool === 'slip') {
+        this.canvas.style.cursor = 'ew-resize';
+      } else if (state.tool === 'slide') {
+        this.canvas.style.cursor = 'move';
       } else {
         this.canvas.style.cursor = state.tool === 'razor' ? 'crosshair' : 'default';
       }
@@ -435,6 +506,59 @@ const timeline = {
           }
         });
       }
+    } else if (d.type === 'roll') {
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      const neighbor = state.project.clips.find(c => c.id === d.neighborId);
+      if (!clip || !neighbor) return;
+      const px = state.pxPerSecCalc;
+      const delta = (x - d.startX) / px;
+      const newBoundary = d.pivotSec + delta;
+      // Determine which side of the boundary the clicked clip was on:
+      // neighborIsNext means neighbor is to the right (boundary = clip's right edge).
+      const neighborIsNext = neighbor.offset >= clip.offset;
+      if (neighborIsNext) {
+        // boundary = clip's right edge = neighbor's left edge; neighbor's end stays fixed
+        const neighborEnd = neighbor.offset + neighbor.duration;
+        clip.duration = Math.max(this.minDur, newBoundary - clip.offset);
+        neighbor.offset = newBoundary;
+        neighbor.duration = Math.max(this.minDur, neighborEnd - newBoundary);
+        neighbor.start = (neighbor.start || 0) + (newBoundary - d.pivotSec);
+      } else {
+        // boundary = neighbor's right edge = clip's left edge; clip's end stays fixed
+        const clipEnd = clip.offset + clip.duration;
+        neighbor.duration = Math.max(this.minDur, newBoundary - neighbor.offset);
+        clip.offset = newBoundary;
+        clip.duration = Math.max(this.minDur, clipEnd - newBoundary);
+        clip.start = (clip.start || 0) + (newBoundary - d.pivotSec);
+      }
+    } else if (d.type === 'slip') {
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      if (!clip) return;
+      const media = project.items.find(m => m.id === clip.mediaId);
+      const maxStart = media ? media.duration - clip.duration : 0;
+      let newStart = d.startSource + (x - d.startX) / px;
+      newStart = Math.max(0, Math.min(newStart, maxStart > 0 ? maxStart : 0));
+      clip.start = newStart;
+    } else if (d.type === 'slide') {
+      const clip = state.project.clips.find(c => c.id === d.clipId);
+      const prev = d.prevId ? state.project.clips.find(c => c.id === d.prevId) : null;
+      const next = d.nextId ? state.project.clips.find(c => c.id === d.nextId) : null;
+      if (!clip) return;
+      const px = state.pxPerSecCalc;
+      const newOffset = Math.max(0, d.startOffset + (x - d.startX) / px);
+      const clipEnd = newOffset + clip.duration;
+      const nextEnd = d.nextEnd != null ? d.nextEnd : (next ? next.offset + next.duration : clipEnd);
+      // move clip
+      clip.offset = newOffset;
+      // absorb left: prev ends where clip begins
+      if (prev) {
+        prev.duration = Math.max(this.minDur, newOffset - prev.offset);
+      }
+      // absorb right: next starts where clip ends, next's end fixed
+      if (next) {
+        next.offset = clipEnd;
+        next.duration = Math.max(this.minDur, nextEnd - next.offset);
+      }
     }
     this.draw(); preview.render(); app.updateUI();
   },
@@ -476,6 +600,20 @@ const timeline = {
     this.draw(); preview.render(); app.updateUI();
   },
 
+  /* ---- adjacent-clip helpers on the same track ---- */
+  clipsOnTrack(trackId) {
+    return (state.project.clips || [])
+      .filter(c => c.trackId === trackId)
+      .sort((a, b) => a.offset - b.offset);
+  },
+  neighborClip(clip, dir) {
+    const list = this.clipsOnTrack(clip.trackId);
+    const i = list.findIndex(c => c.id === clip.id);
+    if (dir === 'prev') return list[i - 1];
+    if (dir === 'next') return list[i + 1];
+    return null;
+  },
+
   cut() {
     const clip = state.project.clips.find(c => c.id === state.selectedClipId);
     if (!clip) return;
@@ -499,6 +637,10 @@ const timeline = {
     state.pushUndo();
     this.splitClip(clip, state.playheadSec);
     this.draw(); preview.render();
+  },
+  addMarker() {
+    state.addMarker(state.playheadSec, `Marker ${(state.markers || []).length + 1}`);
+    this.draw();
   },
   render() { this.draw(); },
 };

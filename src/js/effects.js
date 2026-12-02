@@ -35,8 +35,28 @@ const effects = {
     preview.render();
   },
   applyTransition(kind) {
+    const clip = state.project.clips.find(c => c.id === state.selectedClipId);
+    if (!clip) { alert('Select a clip in the Timeline first.'); return; }
     state.pushUndo();
-    alert('Transition "' + kind + '" applied to selected cut. (Full transition rendering comes next.)');
+    const trackClips = (state.project.clips || [])
+      .filter(c => c.trackId === clip.trackId)
+      .sort((a, b) => a.offset - b.offset);
+    const idx = trackClips.findIndex(c => c.id === clip.id);
+    const nextClip = trackClips[idx + 1];
+    if (!nextClip) {
+      alert('No following clip on this track to transition into. Place another clip right after the selected one.');
+      return;
+    }
+    const dissolveDur = 0.5; // seconds
+    // Pull the next clip left so its head overlaps the tail of the selected clip.
+    // preview.js renderTrackClips already renders the cross-dissolve during the overlap.
+    const newOffset = Math.max(0, clip.offset + clip.duration - dissolveDur);
+    nextClip.offset = newOffset;
+    // tag both clips so the timeline can show a dissolve badge later
+    clip.transitionOut = { kind, dur: dissolveDur };
+    nextClip.transitionIn = { kind, dur: dissolveDur };
+    preview.render();
+    timeline.draw();
   },
   applyAudio(kind) {
     const clip = state.project.clips.find(c => c.id === state.selectedClipId);

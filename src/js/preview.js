@@ -38,9 +38,12 @@ const preview = {
       this.video.play().catch(() => {});
       this.isPlayingFlag = true;
       this.loopFrame();
+      // start audio engine synced to current timeline position
+      audio.engine.playFrom(state.playheadSec);
     } else {
       this.video.pause(); this.isPlayingFlag = false;
       cancelAnimationFrame(this.raf);
+      audio.engine.stop();
     }
     app.updateUI();
   },
@@ -51,13 +54,16 @@ const preview = {
     this.raf = requestAnimationFrame(() => this.loopFrame());
   },
   isPlaying() { return this.isPlayingFlag; },
-  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; cancelAnimationFrame(this.raf); app.updateUI(); },
+  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; cancelAnimationFrame(this.raf); audio.engine.stop(); app.updateUI(); },
   seek(t) {
     t = Math.max(0, Math.min(t, this.video.duration || 0));
     this.video.currentTime = t;
     state.playheadSec = t;
     this.renderPlayhead();
     this.drawFrame(t);
+    if (audio.engine.isPlaying) {
+      audio.engine.playFrom(t);
+    }
   },
   stepBack() { this.seek(this.video.currentTime - 1/state.fps); },
   stepFwd() { this.seek(this.video.currentTime + 1/state.fps); },
@@ -138,7 +144,9 @@ const preview = {
     }
   },
 
-  /* Render clips on a single track, handling cross-dissolve between overlapping clips */
+  /* Render clips on a single track, handling cross-dissolve between overlapping clips.
+   * Each clip is rendered once. If it overlaps the previous clip it fades in;
+   * if it overlaps the next clip it fades out. */
   renderTrackClips(ctx, trackClips, t, w, h) {
     for (let i = 0; i < trackClips.length; i++) {
       const clip = trackClips[i];
@@ -148,24 +156,29 @@ const preview = {
       const localT = t - clip.offset + clip.start;
       if (localT < 0 || localT > (media.duration || 0)) continue;
 
-      // Check overlap with next clip on same track for cross-dissolve
+      const prevClip = trackClips[i - 1];
       const nextClip = trackClips[i + 1];
-      let dissolveAlpha = 1.0; // 1.0 = fully visible, 0.0 = fully transparent
-      let nextDissolveAlpha = 0.0;
 
+      // Fade in while overlapping the tail of the previous clip (cross-dissolve in)
+      let fadeInAlpha = 1.0;
+      if (prevClip && t >= clip.offset && t <= prevClip.offset + prevClip.duration) {
+        const overlapEnd = prevClip.offset + prevClip.duration;
+        const overlapDur = Math.max(overlapEnd - clip.offset, 0.001);
+        fadeInAlpha = Math.min(Math.max((t - clip.offset) / overlapDur, 0), 1);
+      }
+
+      // Fade out while overlapping the head of the next clip (cross-dissolve out)
+      let fadeOutAlpha = 1.0;
       if (nextClip && t >= nextClip.offset && t <= clip.offset + clip.duration) {
-        // Overlap region: cross-dissolve
         const overlapStart = nextClip.offset;
         const overlapEnd = clip.offset + clip.duration;
-        const overlapDur = overlapEnd - overlapStart;
-        const progress = (t - overlapStart) / overlapDur; // 0 = start of dissolve, 1 = end
-        dissolveAlpha = 1.0 - progress; // clip A fades out
-        nextDissolveAlpha = progress;   // clip B fades in
+        const overlapDur = Math.max(overlapEnd - overlapStart, 0.001);
+        fadeOutAlpha = Math.min(Math.max(1 - (t - overlapStart) / overlapDur, 0), 1);
       }
 
       // Keyframe-interpolated values at time t
       const kfOpacity = state.getKeyframeValue(clip.id, 'opacity', t);
-      const opacity = (kfOpacity !== null ? kfOpacity : (clip.opacity || 100)) / 100 * dissolveAlpha;
+      const opacity = ((kfOpacity !== null ? kfOpacity : (clip.opacity || 100)) / 100) * fadeInAlpha * fadeOutAlpha;
       const kfScale = state.getKeyframeValue(clip.id, 'scale', t);
       const scale = (kfScale !== null ? kfScale : (clip.scale || 100)) / 100;
       const kfX = state.getKeyframeValue(clip.id, 'position', t);
@@ -209,65 +222,6 @@ const preview = {
           ctx.fillText(clip.text, 0, 0);
           ctx.restore();
         }
-      }
-
-      // Render next clip (the one fading in) if there's a dissolve
-      if (nextClip && nextDissolveAlpha > 0) {
-        this.renderSingleClip(ctx, nextClip, t, w, h, nextDissolveAlpha);
-      }
-    }
-  },
-
-  /* Render a single clip with a given alpha multiplier (for dissolve fade-in) */
-  renderSingleClip(ctx, clip, t, w, h, alphaMult) {
-    const media = project.items.find(m => m.id === clip.mediaId);
-    if (!media) return;
-
-    const localT = t - clip.offset + clip.start;
-    if (localT < 0 || localT > (media.duration || 0)) return;
-
-    const kfOpacity = state.getKeyframeValue(clip.id, 'opacity', t);
-    const opacity = ((kfOpacity !== null ? kfOpacity : (clip.opacity || 100)) / 100) * alphaMult;
-    const kfScale = state.getKeyframeValue(clip.id, 'scale', t);
-    const scale = (kfScale !== null ? kfScale : (clip.scale || 100)) / 100;
-    const kfX = state.getKeyframeValue(clip.id, 'position', t);
-    const kfY = state.getKeyframeValue(clip.id, 'position', t);
-    const xPos = kfX !== null ? kfX : (clip.x || 0);
-    const yPos = kfY !== null ? kfY : (clip.y || 0);
-    const kfRot = state.getKeyframeValue(clip.id, 'rotation', t);
-    const rotation = kfRot !== null ? kfRot : (clip.rotation || 0);
-
-    let clipVid = preview._clipVideos && preview._clipVideos[clip.mediaId];
-    if (!clipVid) {
-      clipVid = document.createElement('video');
-      clipVid.muted = true; clipVid.playsinline = true;
-      if (!preview._clipVideos) preview._clipVideos = {};
-      preview._clipVideos[clip.mediaId] = clipVid;
-    }
-    clipVid.src = media.url;
-    if (localT >= 0 && localT <= (media.duration || 0)) {
-      clipVid.currentTime = localT;
-    }
-
-    if (clipVid.readyState >= 1 && clipVid.videoWidth && opacity > 0) {
-      const cw = clipVid.videoWidth, ch = clipVid.videoHeight;
-      const drawW = cw * scale, drawH = ch * scale;
-      const dx = w/2 + xPos - drawW/2;
-      const dy = h/2 + yPos - drawH/2;
-      ctx.globalAlpha = opacity;
-      ctx.drawImage(clipVid, dx, dy, drawW, drawH);
-      ctx.globalAlpha = 1;
-
-      if (clip.text) {
-        ctx.save();
-        ctx.translate(w/2 + xPos, h/2 + yPos);
-        ctx.rotate(rotation * Math.PI/180);
-        ctx.font = 'bold 40px sans-serif';
-        ctx.fillStyle = clip.textColor || '#ffffff';
-        ctx.textAlign='center'; ctx.textBaseline='middle';
-        ctx.shadowColor='rgba(0,0,0,0.8)'; ctx.shadowBlur=8;
-        ctx.fillText(clip.text, 0, 0);
-        ctx.restore();
       }
     }
   },

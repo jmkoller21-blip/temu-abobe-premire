@@ -184,6 +184,7 @@
           <div class="tool-group">
             <button class="tool-btn" onclick="timeline.snapToggle()" id="btn-snap" title="Snap (S)">&#x1F501;</button>
             <button class="tool-btn" onclick="timeline.linkToggle()" id="btn-link" title="Linked Selection">&#x1F517;</button>
+            <button class="tool-btn" onclick="timeline.addMarker()" id="btn-add-marker" title="Add Marker (M)">&#x1F4CC;</button>
           </div>
         </div>
 
@@ -319,6 +320,35 @@
         </div>
       </div>
     </div>
+    <!-- Audio Mixer -->
+    <div class="panel" id="panel-audio-mixer">
+      <div class="panel-header">
+        <span class="panel-title">Audio Mixer</span>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-audio-mixer')" title="Float / detach panel">&#x2197;</button>
+      </div>
+      <div class="panel-body" id="mixer-body">
+        <div class="mixer-strip" id="mixer-strip-master">
+          <div class="mixer-track-label">Master</div>
+          <div class="mixer-fader-wrap">
+            <input type="range" id="mixer-fader-master" min="0" max="200" value="100" class="mixer-fader">
+          </div>
+          <div class="mixer-meter" id="mixer-meter-master"></div>
+          <div class="mixer-track-value" id="mixer-val-master">100%</div>
+        </div>
+        <div id="mixer-strips"></div>
+      </div>
+    </div>
+    <!-- Markers -->
+    <div class="panel" id="panel-markers">
+      <div class="panel-header">
+        <span class="panel-title">Markers</span>
+        <button class="icon-btn" onclick="timeline.addMarker()" title="Add Marker at playhead (M)">&#x1F4CC;</button>
+        <button class="icon-btn float-btn" onclick="app.toggleFloat('panel-markers')" title="Float / detach panel">&#x2197;</button>
+      </div>
+      <div class="panel-body" id="markers-list" style="padding:8px;">
+        <div class="empty">No markers. Press <kbd>M</kbd> or click &#x1F4CC; to add.</div>
+      </div>
+    </div>
   </div>
 
 </div>
@@ -372,6 +402,10 @@
       <tr><td>,</td><td>Insert Clip</td></tr>
       <tr><td>.</td><td>Overwrite Clip</td></tr>
       <tr><td>S</td><td>Split at Playhead</td></tr>
+      <tr><td>B</td><td>Ripple Edit Tool</td></tr>
+      <tr><td>R</td><td>Roll Tool</td></tr>
+      <tr><td>Y</td><td>Slip Tool</td></tr>
+      <tr><td>U</td><td>Slide Tool</td></tr>
       <tr><td>Delete</td><td>Delete Selected</td></tr>
       <tr><td>Ctrl + Z</td><td>Undo</td></tr>
       <tr><td>Ctrl + S</td><td>Save Project</td></tr>
@@ -390,6 +424,7 @@
 <script src="js/lumetri.js"></script>
 <script src="js/export.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/audioMixer.js"></script>
 <script src="js/app.js"></script>
 <script>
 window.addEventListener('DOMContentLoaded', () => { app.init(); app.showWelcome(); });

@@ -24,6 +24,7 @@ const state = {
   waveforms: {},   // mediaId -> Float32Array samples
   waveformReady: {},
   audioTracks: {},   // mediaId -> AudioBuffer
+  markers: [],     // sequence markers {id, time, name, color}
 
   init() {
     this.newProject();
@@ -41,16 +42,16 @@ const state = {
       createdAt: Date.now(), clips: [], audio: null, tracks: [
         { id: 'v1', kind: 'video', name: 'V1', locked: false, visible: true, height: 32, targeted: true },
         { id: 'v2', kind: 'video', name: 'V2', locked: false, visible: true, height: 32, targeted: false },
-        { id: 'a1', kind: 'audio', name: 'A1', locked: false, visible: true, height: 32, targeted: true },
-        { id: 'a2', kind: 'audio', name: 'A2', locked: false, visible: true, height: 32, targeted: false },
+        { id: 'a1', kind: 'audio', name: 'A1', locked: false, visible: true, height: 32, targeted: true, volume: 100 },
+        { id: 'a2', kind: 'audio', name: 'A2', locked: false, visible: true, height: 32, targeted: false, volume: 100 },
       ],
     };
     this.playheadSec = 0; this.inPoint = null; this.outPoint = null;
+    this.markers = [];
     this.undoStack = []; this.redoStack = [];
     this.pushUndo();
     app.updateAll();
   },
-
   loadProject(p) {
     this.project = p;
     this.pushUndo();
@@ -171,6 +172,38 @@ const state = {
     return null;
   },
 
+  /* ---- Sequence Markers ---- */
+  addMarker(time, name) {
+    const m = {
+      id: crypto.randomUUID(),
+      time: Math.max(0, time),
+      name: name || `Marker ${this.markers.length + 1}`,
+      color: '#ffb300',
+    };
+    this.markers.push(m);
+    this.markers.sort((a, b) => a.time - b.time);
+    app.updateUI();
+    app.renderMarkers?.();
+    return m;
+  },
+  removeMarker(id) {
+    this.markers = this.markers.filter(m => m.id !== id);
+    app.updateUI();
+    app.renderMarkers?.();
+  },
+  goToMarker(id) {
+    const m = this.markers.find(m => m.id === id);
+    if (m == null) return;
+    this.playheadSec = m.time;
+    preview.seek(m.time);
+    sourceMonitor.seek(m.time);
+    timeline.draw();
+    app.updateUI();
+  },
+  markerAt(time, threshold = 0.5) {
+    return this.markers.find(m => Math.abs(m.time - time) <= threshold);
+  },
+
   /* ---- State serialization for detached window sync ---- */
   serialize() {
     return {
@@ -182,6 +215,7 @@ const state = {
       tool: this.tool,
       snap: this.snap,
       loop: this.loop,
+      markers: this.markers,
       version: this.version,
     };
   },
@@ -195,6 +229,7 @@ const state = {
     if (snapshot.tool !== undefined) this.tool = snapshot.tool;
     if (snapshot.snap !== undefined) this.snap = snapshot.snap;
     if (snapshot.loop !== undefined) this.loop = snapshot.loop;
+    if (snapshot.markers) this.markers = snapshot.markers;
     if (snapshot.version) this.version = snapshot.version;
   },
 };

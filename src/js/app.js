@@ -118,6 +118,8 @@ const app = {
       case 'panel-effects': effects.render ? effects.render() : null; break;
       case 'panel-properties': this.updateInspector(); break;
       case 'panel-lumetri': break; // sliders self-update via events
+      case 'panel-audio-mixer': audioMixer.renderStrips?.(); break;
+      case 'panel-markers': this.renderMarkers(); break;
       default: break;
     }
     this.updateUI();
@@ -268,9 +270,40 @@ const app = {
     if (!this.floatState['panel-program']) preview.render();
     if (!this.floatState['panel-timeline']) timeline.render();
     this.updateInspector();
+    this.renderMarkers();
     // Broadcast state to detached windows
     this.syncState();
   },
+  renderMarkers() {
+    if (this.isDetached) return;
+    const list = document.getElementById('markers-list');
+    if (!list) return;
+    list.innerHTML = '';
+    const markers = state.markers || [];
+    if (markers.length === 0) {
+      list.innerHTML = '<div class="empty">No markers. Press <kbd>M</kbd> or click &#x1F4CC; to add.</div>';
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    markers.forEach(m => {
+      const d = document.createElement('div');
+      d.className = 'marker-item';
+      d.style.padding = '4px 8px';
+      d.style.borderBottom = '1px solid #333';
+      d.style.fontSize = '11px';
+      d.style.cursor = 'pointer';
+      d.style.display = 'flex'; d.style.gap = '8px'; d.style.alignItems = 'center';
+      d.onclick = () => state.goToMarker(m.id);
+      d.innerHTML = `
+        <div style="width:10px;height:10px;border-radius:50%;background:${m.color || '#00d1b2'};flex-shrink:0;"></div>
+        <div style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${this.esc(m.name)}</div>
+        <div style="font-family:monospace;color:var(--text-muted);font-size:10px;">${state.fmt(m.time)}</div>
+      `;
+      frag.appendChild(d);
+    });
+    list.appendChild(frag);
+  },
+  esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c])); },
   updateUI() {
     if (this.isDetached) return;
     const sp = document.getElementById('btn-source-play');
