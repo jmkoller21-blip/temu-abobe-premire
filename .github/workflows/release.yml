@@ -31,7 +31,7 @@ jobs:
         run: ls -la node_modules/.bin/electron-builder
 
       - name: Build Linux installers (deb + AppImage)
-        run: ./node_modules/.bin/electron-builder --linux deb appimage --publish never
+        run: ./node_modules/.bin/electron-builder --linux --publish never
 
       - name: List build output
         run: ls -la release/ 2>/dev/null || echo "No release directory"
