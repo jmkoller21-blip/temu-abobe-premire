@@ -209,6 +209,7 @@ const state = {
     return {
       project: this.project,
       playheadSec: this.playheadSec,
+      isPlaying: this.isPlaying,
       selectedClipId: this.selectedClipId,
       inPoint: this.inPoint,
       outPoint: this.outPoint,
@@ -229,6 +230,7 @@ const state = {
     if (snapshot.tool !== undefined) this.tool = snapshot.tool;
     if (snapshot.snap !== undefined) this.snap = snapshot.snap;
     if (snapshot.loop !== undefined) this.loop = snapshot.loop;
+    if (snapshot.isPlaying !== undefined) this.isPlaying = snapshot.isPlaying;
     if (snapshot.markers) this.markers = snapshot.markers;
     if (snapshot.version) this.version = snapshot.version;
   },

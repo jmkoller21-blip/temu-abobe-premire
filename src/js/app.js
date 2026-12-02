@@ -37,11 +37,35 @@ const app = {
           const incoming = JSON.parse(stateJson);
           this.applyRemoteState(incoming);
           this.renderDetachedPanel(this.detachedPanelId);
+          // If this detached panel owns program playback and main reports play state,
+          // mirror it so detaching while playing keeps playing.
+          if (this.detachedPanelId === 'panel-program' && incoming.isPlaying !== undefined) {
+            const shouldPlay = !!incoming.isPlaying;
+            if (shouldPlay && !preview.isPlaying()) {
+              // start detached playback from the broadcast playhead
+              preview.seek(incoming.playheadSec != null ? incoming.playheadSec : state.playheadSec);
+              preview.togglePlay();
+            } else if (!shouldPlay && preview.isPlaying()) {
+              preview.togglePlay();
+            }
+          }
         } catch (e) {}
       });
 
-      // Relayed actions from other windows (e.g. another detached panel moved the playhead)
-      window.electronAPI.panel.sendAction; // ensure channel exists
+      // Relayed actions from other windows (e.g. playhead moved elsewhere)
+      window.electronAPI.panel.on('playhead:changed', (t) => {
+        // Program panel detached is the playback master; other detached panels (source, etc.)
+        // follow the playhead. Program panel ignores incoming playhead while it owns playback.
+        if (this.isDetached && this.detachedPanelId !== 'panel-program') {
+          preview.seek(t);
+        }
+      });
+      window.electronAPI.panel.on('playback:state', (payload) => {
+        if (this.isDetached && this.detachedPanelId !== 'panel-program') {
+          if (payload.playing && !preview.isPlaying()) { preview.togglePlay(); }
+          if (!payload.playing && preview.isPlaying()) { preview.togglePlay(); }
+        }
+      });
     }
 
     // Main window: handle detached panel windows being closed (reattach panel inline)
@@ -51,7 +75,25 @@ const app = {
           this.floatState[panelId] = false;
           const el = document.getElementById(panelId);
           if (el) el.style.display = '';
+          // When program monitor is reattached, stop detached-side playback is handled by window close.
           this.updateAll();
+        }
+      });
+
+      // Main window is the playback slave when program monitor is detached.
+      // Follow playhead and play state coming from the detached program panel.
+      window.electronAPI.panel.on('playhead:changed', (t) => {
+        if (this.floatState['panel-program']) {
+          state.playheadSec = t;
+          preview.drawFrame(t);
+          preview.renderPlayhead();
+          app.updateUI();
+        }
+      });
+      window.electronAPI.panel.on('playback:state', (payload) => {
+        if (this.floatState['panel-program']) {
+          state.isPlaying = !!payload.playing;
+          document.getElementById('btn-program-play')?.textContent = payload.playing ? '&#x25A0;' : '&#x25B6;';
         }
       });
     }
@@ -75,12 +117,28 @@ const app = {
     // Initial render of this panel
     this.renderDetachedPanel(panelId);
 
+    // If the program monitor is pulled out while playback is active, keep it playing
+    // on the detached window instead of restarting from scratch.
+    if (panelId === 'panel-program' && state.isPlaying && preview.video && preview.video.duration) {
+      preview.seek(state.playheadSec);
+      preview.togglePlay();
+    }
+
     // Re-render whenever state arrives from main
     window.electronAPI.panel.onState((stateJson) => {
       try {
         const incoming = JSON.parse(stateJson);
         this.applyRemoteState(incoming);
         this.renderDetachedPanel(panelId);
+        if (panelId === 'panel-program' && incoming.isPlaying !== undefined) {
+          const shouldPlay = !!incoming.isPlaying;
+          if (shouldPlay && !preview.isPlaying()) {
+            preview.seek(incoming.playheadSec != null ? incoming.playheadSec : state.playheadSec);
+            preview.togglePlay();
+          } else if (!shouldPlay && preview.isPlaying()) {
+            preview.togglePlay();
+          }
+        }
       } catch (e) {}
     });
 
@@ -100,13 +158,6 @@ const app = {
       origPreviewToggle();
       window.electronAPI.panel.sendAction('playhead:changed', state.playheadSec);
     };
-
-    // Listen for playhead changes from other windows (main or other detached panels)
-    window.electronAPI.panel.on('playhead:changed', (t) => {
-      if (this.detachedPanelId === 'panel-program' || this.detachedPanelId === 'panel-source') {
-        preview.seek(t);
-      }
-    });
   },
 
   renderDetachedPanel(panelId) {
@@ -146,6 +197,16 @@ const app = {
       // Detach to separate Electron window
       this.floatState[panelId] = true;
       el.style.display = 'none';
+      // If pulling the Program Monitor out while playing, stop the main-window
+      // video (so it doesn't play hidden) but keep playback state so the detached
+      // window resumes from the same playhead.
+      if (panelId === 'panel-program' && preview.isPlaying()) {
+        state.isPlaying = true;
+        preview.video.pause();
+        cancelAnimationFrame(preview.raf);
+        preview.isPlayingFlag = false;
+        audio.engine.stop();
+      }
       if (window.electronAPI) {
         window.electronAPI.panel.create(panelId);
       }

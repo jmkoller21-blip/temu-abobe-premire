@@ -37,33 +37,41 @@ const preview = {
     if (this.video.paused) {
       this.video.play().catch(() => {});
       this.isPlayingFlag = true;
+      state.isPlaying = true;
       this.loopFrame();
       // start audio engine synced to current timeline position
       audio.engine.playFrom(state.playheadSec);
+      this.broadcastPlayState(true);
     } else {
       this.video.pause(); this.isPlayingFlag = false;
+      state.isPlaying = false;
       cancelAnimationFrame(this.raf);
       audio.engine.stop();
+      this.broadcastPlayState(false);
     }
     app.updateUI();
   },
   loopFrame() {
     if (!this.isPlayingFlag) return;
     state.playheadSec = this.video.currentTime;
+    state.isPlaying = true;
     this.drawFrame(state.playheadSec);
+    this.broadcastPlayhead();
     this.raf = requestAnimationFrame(() => this.loopFrame());
   },
   isPlaying() { return this.isPlayingFlag; },
-  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; cancelAnimationFrame(this.raf); audio.engine.stop(); app.updateUI(); },
+  stop() { this.video.pause(); this.video.currentTime = 0; this.isPlayingFlag = false; state.isPlaying = false; cancelAnimationFrame(this.raf); audio.engine.stop(); app.updateUI(); },
   seek(t) {
     t = Math.max(0, Math.min(t, this.video.duration || 0));
     this.video.currentTime = t;
     state.playheadSec = t;
+    state.isPlaying = this.isPlayingFlag;
     this.renderPlayhead();
     this.drawFrame(t);
     if (audio.engine.isPlaying) {
       audio.engine.playFrom(t);
     }
+    this.broadcastPlayhead();
   },
   stepBack() { this.seek(this.video.currentTime - 1/state.fps); },
   stepFwd() { this.seek(this.video.currentTime + 1/state.fps); },
@@ -71,9 +79,22 @@ const preview = {
     this.video.playbackRate = dir;
     this.video.play().catch(() => {});
     this.isPlayingFlag = true;
+    state.isPlaying = true;
     this.loopFrame();
     app.updateUI();
     setTimeout(() => { this.video.playbackRate = 1; }, 400);
+  },
+  /* ---- broadcast playback state so detached panels stay in sync ---- */
+  broadcastPlayhead() {
+    if (window.electronAPI && app && app.isDetached) {
+      window.electronAPI.panel.sendAction('playhead:changed', this.video.currentTime);
+      state.playheadSec = this.video.currentTime;
+    }
+  },
+  broadcastPlayState(playing) {
+    if (window.electronAPI && app && app.isDetached) {
+      window.electronAPI.panel.sendAction('playback:state', { playing, time: this.video.currentTime });
+    }
   },
   loopToggle() {
     state.loop = !state.loop;
