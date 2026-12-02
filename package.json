@@ -1,6 +1,6 @@
 {
   "name": "temu-premiere",
-  "version": "1.1.17",
+  "version": "1.1.18",
   "description": "Lightweight browser-based video editor for low-end hardware (2GB RAM, Celeron). Cut clips, add titles and music, export highlight reels.",
   "main": "electron/main.js",
   "homepage": "https://github.com/jmkoller21-blip/temu-abobe-premire",
@@ -41,10 +41,7 @@
       "icon": "src/assets/icon-512.png",
       "category": "AudioVideo",
       "synopsis": "Lightweight video editor for low-end hardware",
-      "executableName": "temu-premiere",
-      "desktop": {
-        "Exec": "temu-premiere --no-sandbox"
-      }
+      "executableName": "temu-premiere"
     },
     "nsis": {
       "oneClick": false,
