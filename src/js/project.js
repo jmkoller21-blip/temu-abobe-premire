@@ -25,11 +25,19 @@ const project = {
     input.click();
   },
 
-  addFile(file) {
+  async addFile(file) {
     if (this.items.some(i => i.name === file.name && i.size === file.size)) return;
+    let url;
+    let mediaPath = null;
+    if (window.electronAPI) {
+      mediaPath = await window.electronAPI.media.import(file);
+      url = 'file://' + mediaPath;
+    } else {
+      url = URL.createObjectURL(file);
+    }
     const item = {
       id: crypto.randomUUID(), name: file.name, size: file.size, type: file.type,
-      duration: 0, url: URL.createObjectURL(file), file, thumb: null,
+      duration: 0, url, file, mediaPath, thumb: null,
     };
     const el = document.createElement(item.type.startsWith('video') ? 'video' : 'audio');
     el.preload = 'metadata'; el.src = item.url;
@@ -52,7 +60,13 @@ const project = {
 
   remove(id) {
     const item = this.items.find(i => i.id === id);
-    if (item) URL.revokeObjectURL(item.url);
+    if (item) {
+      if (item.mediaPath && window.electronAPI) {
+        window.electronAPI.media.remove(item.mediaPath);
+      } else if (item.url && item.url.startsWith('blob:')) {
+        URL.revokeObjectURL(item.url);
+      }
+    }
     this.items = this.items.filter(i => i.id !== id);
     state.project.clips = state.project.clips.filter(c => c.mediaId !== id);
     this.render(); timeline.render(); preview.render(); app.updateUI();

@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
-#  Version: 1.1.14
+#  Version: 1.1.15
 #
 #  One download, one run, fully installed:
 #    chmod +x install-temu-premiere.sh
@@ -17,12 +17,12 @@
 set -euo pipefail
 
 APP_NAME="temu-premiere"
-APP_VERSION="1.1.14"
+APP_VERSION="1.1.15"
 APP_DIR="$HOME/.local/share/$APP_NAME"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
-APP_IMAGE="$APP_DIR/Temu.Premiere-1.1.14.AppImage"
-DOWNLOAD_URL="https://github.com/jmkoller21-blip/temu-abobe-premire/releases/download/v1.1.14/Temu.Premiere-1.1.14.AppImage"
+APP_IMAGE="$APP_DIR/Temu.Premiere-1.1.15.AppImage"
+DOWNLOAD_URL="https://github.com/jmkoller21-blip/temu-abobe-premire/releases/download/v1.1.15/Temu.Premiere-1.1.15.AppImage"
 
 echo "==> Temu Premiere Installer v$APP_VERSION"
 echo "==> Installing to $APP_DIR"

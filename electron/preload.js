@@ -4,6 +4,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getVersion: () => ipcRenderer.invoke('app:get-version'),
   openExternal: (url) => ipcRenderer.invoke('shell:open', url),
 
+  // Persistent media: save imported files so file:// URLs work across detached windows
+  media: {
+    import: async (file) => {
+      const ab = await file.arrayBuffer();
+      const filePath = await ipcRenderer.invoke('media:import', { name: file.name, arrayBuffer: ab });
+      return filePath; // absolute path; renderer prepends 'file://'
+    },
+    remove: (filePath) => ipcRenderer.invoke('media:remove', filePath),
+  },
+
   // Detached panel management
   panel: {
     create: (panelId) => ipcRenderer.invoke('panel:create', panelId),

@@ -1,5 +1,10 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
+
+// Persistent media storage so file:// URLs work across all Electron windows
+const MEDIA_DIR = path.join(app.getPath('userData'), 'temu-premiere', 'media');
+fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
 const panelWindows = new Map();
 let mainWindow = null;
@@ -94,3 +99,19 @@ ipcMain.handle('panel:list', () => Array.from(panelWindows.keys()));
 ipcMain.on('panel:relay', (_, channel, payload) => { broadcast(channel, payload); });
 ipcMain.handle('app:get-version', () => app.getVersion());
 ipcMain.handle('shell:open', async (_, url) => { await shell.openExternal(url); });
+
+/* ---- Persistent media (file:// URLs work across detached windows) ---- */
+ipcMain.handle('media:import', async (_, { name, arrayBuffer }) => {
+  const safeName = String(name).replace(/[^a-zA-Z0-9._-]/g, '_') || 'media';
+  let destPath = path.join(MEDIA_DIR, safeName);
+  let counter = 1;
+  while (fs.existsSync(destPath)) {
+    destPath = path.join(MEDIA_DIR, `${counter}_${safeName}`);
+    counter++;
+  }
+  fs.writeFileSync(destPath, Buffer.from(arrayBuffer));
+  return destPath; // absolute path; renderer turns it into file:// URL
+});
+ipcMain.handle('media:remove', async (_, filePath) => {
+  try { fs.unlinkSync(filePath); } catch (e) { /* already gone */ }
+});
