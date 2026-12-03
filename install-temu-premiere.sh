@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 #  Temu Premiere — Self-Installing Linux Installer
-#  Version: 1.1.18
+#  Version: 1.1.20
 #
 #  One download, one run, fully installed:
 #    chmod +x install-temu-premiere.sh
@@ -17,12 +17,12 @@
 set -euo pipefail
 
 APP_NAME="temu-premiere"
-APP_VERSION="1.1.18"
+APP_VERSION="1.1.20"
 APP_DIR="$HOME/.local/share/$APP_NAME"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
-APP_IMAGE="$APP_DIR/Temu.Premiere-1.1.18.AppImage"
-DOWNLOAD_URL="https://github.com/jmkoller21-blip/temu-abobe-premire/releases/download/v1.1.18/Temu.Premiere-1.1.18.AppImage"
+APP_IMAGE="$APP_DIR/Temu.Premiere-1.1.20.AppImage"
+DOWNLOAD_URL="https://github.com/jmkoller21-blip/temu-abobe-premire/releases/download/v1.1.20/Temu.Premiere-1.1.20.AppImage"
 
 echo "==> Temu Premiere Installer v$APP_VERSION"
 echo "==> Installing to $APP_DIR"
@@ -46,21 +46,13 @@ chmod +x "$APP_IMAGE"
 cat > "$BIN_DIR/temu-premiere" << 'LAUNCHER_EOF'
 #!/bin/bash
 # Launch Temu Premiere AppImage
-# Ensure a DBus session bus is available (fixes "org.freedesktop.DBus.Error.NoReply")
-if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-  if command -v dbus-launch >/dev/null 2>&1; then
-    eval "$(dbus-launch --sh-syntax 2>/dev/null || true)"
-    export DBUS_SESSION_BUS_ADDRESS
-  fi
-fi
 APP_IMAGE_DIR="$HOME/.local/share/temu-premiere"
 APP_IMAGE=$(ls -1 "$APP_IMAGE_DIR"/Temu.Premiere-*.AppImage 2>/dev/null | sort -V | tail -1)
 if [ -z "$APP_IMAGE" ] || [ ! -f "$APP_IMAGE" ]; then
     echo "Temu Premiere AppImage not found in $APP_IMAGE_DIR"
     exit 1
 fi
-# --no-sandbox is needed for AppImages running in containers / low-end hardware
-exec "$APP_IMAGE" --no-sandbox "$@"
+exec "$APP_IMAGE" "$@"
 LAUNCHER_EOF
 chmod +x "$BIN_DIR/temu-premiere"
 
