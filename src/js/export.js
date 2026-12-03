@@ -98,6 +98,10 @@ const exportMod = {
             ctx.restore();
           }
         }
+        // Apply Lumetri colour wheels to the finished frame (same grade as the preview)
+        if (typeof lumetri !== 'undefined' && lumetri.hasWheels()) {
+          lumetri.applyWheels(ctx, width, height);
+        }
         const p = Math.round((frame / totalFrames) * 100);
         this.bar.style.width = p + '%'; this.pct.textContent = p + '%';
         frame++;

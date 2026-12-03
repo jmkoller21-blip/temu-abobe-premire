@@ -93,7 +93,7 @@ const app = {
       window.electronAPI.panel.on('playback:state', (payload) => {
         if (this.floatState['panel-program']) {
           state.isPlaying = !!payload.playing;
-          document.getElementById('btn-program-play')?.textContent = payload.playing ? '&#x25A0;' : '&#x25B6;';
+          { const b = document.getElementById('btn-program-play'); if (b) b.textContent = payload.playing ? '\u25A0' : '\u25B6'; }
         }
       });
     }
@@ -191,6 +191,12 @@ const app = {
   toggleFloat(panelId) {
     const el = document.getElementById(panelId);
     if (!el) return;
+    // Detaching needs the desktop app (Electron). In a plain browser there is no
+    // second window to open, and hiding the panel would leave no button to bring it back.
+    if (!window.electronAPI) {
+      alert('Detaching panels only works in the Temu Premiere desktop app. Run it with temu-premiere, not in a browser tab.');
+      return;
+    }
     const isFloating = this.floatState[panelId];
 
     if (!isFloating) {

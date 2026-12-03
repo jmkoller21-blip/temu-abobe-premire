@@ -65,7 +65,7 @@ LAUNCHER_EOF
 chmod +x "$BIN_DIR/temu-premiere"
 
 # --- app-menu desktop entry ---
-cat > "$DESKTOP_DIR/temu-premiere.desktop" << 'DESKTOP_EOF'
+cat > "$DESKTOP_DIR/temu-premiere.desktop" << DESKTOP_EOF
 [Desktop Entry]
 Name=Temu Premiere
 Comment=Lightweight video editor for low-end hardware (2GB RAM, Celeron)
